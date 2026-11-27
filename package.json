@@ -1,0 +1,9 @@
+{
+  "name": "dolmaru-baduk-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test dolmaru/tests/*.test.mjs"
+  }
+}

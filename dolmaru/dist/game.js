@@ -1,0 +1,432 @@
+import { createGame, play, pass, undo, suggest, score, coordinate, groupAt } from './engine.js';
+import { renderChatTurn } from './chat-turn.js';
+
+const GAME_KEY = 'dolmaru.game.v1';
+const COUNT_KEY = 'dolmaru.games.completed.v1';
+const RECORDS_KEY = 'dolmaru.games.records.v1';
+const LEVELS = { easy: '입문', medium: '중급', hard: '고급' };
+const COLS = 'ABCDEFGHJKLMNOPQRSTUVWXYZ';
+const NS = 'http://www.w3.org/2000/svg';
+let boardCount = 0;
+let unsavedSession = null;
+
+function svgNode(name, attrs, text) {
+  const el = document.createElementNS(NS, name);
+  Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value));
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+const iconPaths = {
+  undo: '<path d="m8 4-5 5 5 5M4 9h10a6 6 0 0 1 0 12"/>',
+  hint: '<path d="M8.5 16c0-2.4-3-3.2-3-7a6.5 6.5 0 0 1 13 0c0 3.8-3 4.6-3 7M9 17h6m-5 4h4"/>',
+  pass: '<path d="m5 12 7-6v12l-7-6Zm13-6v12"/>',
+  settings: '<path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>',
+  book: '<path d="M12 6.5C8.5 4 5.5 4 2.5 5v14c3-1 6-1 9.5 1.5m0-14C15.5 4 18.5 4 21.5 5v14c-3-1-6-1-9.5 1.5v-14Z"/>',
+  history: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v6l4 2"/>',
+  trophy: '<path d="M7 3h10v5c0 4-2 6-5 6s-5-2-5-6V3ZM7 5H3v2a4 4 0 0 0 5 4m9-6h4v2a4 4 0 0 1-5 4m-4 3v5m-4 2h8"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  board: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9 4v16m6-16v16M4 9h16M4 15h16"/>',
+};
+
+function icon(name) {
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name]}</svg>`;
+}
+
+function flatStones(size, stones) {
+  if (stones?.length === size * size && typeof stones[0] === 'number') return stones;
+  const result = new Array(size * size).fill(0);
+  for (const point of stones || []) {
+    if (point && Number.isInteger(point.x) && Number.isInteger(point.y) && point.x >= 0 && point.x < size && point.y >= 0 && point.y < size) {
+      result[point.y * size + point.x] = ({ black: 1, white: 2 })[point.color] || Number(point.color) || 0;
+    }
+  }
+  return result;
+}
+
+export function createBoard({ size = 9, stones = [], onPlay, lastMove, hint, label = '바둑판', disabled = false, markers = [], territory = [], dead = [], toPlay = 1 }) {
+  const id = `dm-board-${++boardCount}`;
+  const live = typeof onPlay === 'function' && !disabled;
+  const cells = flatStones(size, stones);
+  const step = 32;
+  const margin = 27;
+  const extent = margin + (size - 1) * step;
+  const side = extent + margin;
+  const pos = i => margin + step * i;
+  const cellIndex = point => point && (Number.isInteger(point) ? point : point.y * size + point.x);
+  const lastIndex = lastMove == null ? -1 : cellIndex(lastMove);
+  const hintIndex = hint == null ? -1 : cellIndex(hint);
+  const deadSet = new Set(dead);
+  const wrapper = document.createElement('div');
+  wrapper.className = 'dm-goban';
+  const svg = svgNode('svg', { viewBox: `0 0 ${side} ${side}`, role: live ? 'grid' : 'img', 'aria-label': label, 'aria-describedby': `${id}-desc`, preserveAspectRatio: 'xMidYMid meet' });
+  if (live) {
+    svg.setAttribute('aria-rowcount', size);
+    svg.setAttribute('aria-colcount', size);
+  }
+  wrapper.append(svg);
+  svg.append(svgNode('desc', { id: `${id}-desc` }, live ? '방향키로 교차점을 옮기고 Enter 또는 스페이스 키로 선택합니다.' : '위쪽에서 아래쪽으로 행 번호가 작아집니다.'));
+  const defs = svgNode('defs', {});
+  defs.innerHTML = `<linearGradient id="${id}-wood" x1="0" y1="0" x2=".95" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#e9c99b"/><stop offset=".5" stop-color="#e5bd86"/><stop offset="1" stop-color="#dcb27c"/></linearGradient><radialGradient id="${id}-black" cx="34%" cy="24%" r="80%"><stop stop-color="#62635c"/><stop offset=".39" stop-color="#353832"/><stop offset=".82" stop-color="#20221e"/><stop offset="1" stop-color="#141613"/></radialGradient><radialGradient id="${id}-white" cx="32%" cy="25%" r="84%"><stop stop-color="#fffefa"/><stop offset=".55" stop-color="#f7f6ef"/><stop offset=".87" stop-color="#e3e0d5"/><stop offset="1" stop-color="#c9c5b8"/></radialGradient>`;
+  svg.append(defs, svgNode('rect', { width: side, height: side, fill: `url(#${id}-wood)`, 'aria-hidden': true }));
+  const grain = svgNode('g', { fill: 'none', 'aria-hidden': true, 'pointer-events': 'none' });
+  for (let i = 1; i <= side / 5; i++) {
+    const y = i * 5 + Math.sin(i * 1.23) * 2;
+    const wave = 1.5 + 1.7 * Math.sin(i * .72);
+    grain.append(svgNode('path', { d: `M0 ${y} Q${side * .24} ${y - wave} ${side * .5} ${y + wave * .3} T${side} ${y + wave}`, stroke: i % 4 ? '#956537' : '#fff0ce', opacity: i % 4 ? '.06' : '.17', 'stroke-width': i % 4 ? '.55' : '1.1' }));
+  }
+  svg.append(grain);
+  const decor = svgNode('g', { 'aria-hidden': true, 'pointer-events': 'none' });
+  let gridPath = '';
+  for (let i = 0; i < size; i++) {
+    gridPath += `M${pos(i)} ${margin}V${extent}M${margin} ${pos(i)}H${extent}`;
+    const coord = { fill: '#634b30', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'system-ui,sans-serif', 'font-weight': '550', 'font-size': size > 13 ? 11 : 9 };
+    decor.append(svgNode('text', { ...coord, x: pos(i), y: margin * .4 }, COLS[i]), svgNode('text', { ...coord, x: pos(i), y: side - margin * .36 }, COLS[i]), svgNode('text', { ...coord, x: margin * .38, y: pos(i) }, size - i), svgNode('text', { ...coord, x: side - margin * .38, y: pos(i) }, size - i));
+  }
+  decor.append(svgNode('path', { d: gridPath, fill: 'none', stroke: '#715535', 'stroke-width': '.92' }), svgNode('rect', { x: margin, y: margin, width: extent - margin, height: extent - margin, stroke: '#664e32', 'stroke-width': '1.3', fill: 'none' }));
+  const mid = (size - 1) / 2;
+  const offset = size < 12 ? 2 : 3;
+  const stars = size >= 13 ? [offset, mid, size - 1 - offset].flatMap(x => [offset, mid, size - 1 - offset].map(y => [x, y])) : [[offset, offset], [size - 1 - offset, offset], [mid, mid], [offset, size - 1 - offset], [size - 1 - offset, size - 1 - offset]];
+  for (const [x, y] of stars) decor.append(svgNode('circle', { cx: pos(x), cy: pos(y), r: '2.4', fill: '#59442e' }));
+  svg.append(decor);
+  const markerByIndex = new Map(markers.map(marker => [cellIndex(marker), marker]));
+  const focusStart = Math.floor(size / 2) * size + Math.floor(size / 2);
+  for (let y = 0; y < size; y++) {
+    const row = svgNode('g', live ? { role: 'row', 'aria-rowindex': y + 1 } : {});
+    for (let x = 0; x < size; x++) {
+      const idx = y * size + x, stone = cells[idx];
+      const cell = svgNode('g', { transform: `translate(${pos(x)} ${pos(y)})`, class: 'dm-goban-cell', ...(live ? { role: 'gridcell', 'aria-label': `${COLS[x]}${size - y}, ${['빈 점', '흑돌', '백돌'][stone]}`, tabindex: idx === focusStart ? 0 : -1, 'aria-colindex': x + 1, 'data-idx': idx } : {}) });
+      if (stone) {
+        const stoneLayer = svgNode('g', { opacity: deadSet.has(idx) ? '.42' : '1' });
+        stoneLayer.append(svgNode('ellipse', { cx: '.7', cy: '2.1', rx: '14.2', ry: '14.4', fill: '#4a3927', opacity: '.23' }), svgNode('circle', { r: '14.35', fill: `url(#${id}-${stone === 1 ? 'black' : 'white'})`, stroke: stone === 1 ? '#20231d' : '#b6b0a2', 'stroke-width': '.5' }));
+        cell.append(stoneLayer);
+      }
+      if (territory[idx] && (!stone || deadSet.has(idx))) cell.append(svgNode('rect', { x: -4.1, y: -4.1, width: 8.2, height: 8.2, rx: '.8', fill: territory[idx] === 1 ? '#30342c' : '#fffdf4', stroke: '#72634d', 'stroke-width': '.7' }));
+      if (lastIndex === idx && stone && !deadSet.has(idx)) cell.append(svgNode('circle', { r: '4.5', fill: 'none', stroke: stone === 1 ? '#f8f4e4' : '#485149', 'stroke-width': '1.65' }));
+      if (hintIndex === idx && !stone) cell.append(svgNode('circle', { r: '9', fill: '#dcebd9', stroke: '#37735f', 'stroke-width': '1.6' }), svgNode('circle', { r: '3.2', fill: '#37735f' }));
+      if (markerByIndex.has(idx)) {
+        const marker = markerByIndex.get(idx);
+        if (!stone) cell.append(svgNode('circle', { r: '10', fill: '#e6c28f' }));
+        cell.append(svgNode('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: stone === 1 ? '#fff' : '#254e3e', 'font-size': '14', 'font-family': 'system-ui,sans-serif', 'font-weight': '700' }, marker.text));
+      }
+      if (live) {
+        if (!stone) cell.append(svgNode('circle', { r: '13.5', class: 'dm-goban-preview', fill: toPlay === 2 ? '#fffdf7' : '#29352e', 'pointer-events': 'none' }));
+        cell.append(svgNode('rect', { x: -15.4, y: -15.4, width: 30.8, height: 30.8, rx: '3.2', class: 'dm-goban-focus', 'pointer-events': 'none' }), svgNode('rect', { x: -16, y: -16, width: 32, height: 32, fill: 'transparent' }));
+      }
+      row.append(cell);
+    }
+    svg.append(row);
+  }
+  if (live) {
+    svg.addEventListener('focusin', event => {
+      const cell = event.target.closest('[data-idx]');
+      if (!cell) return;
+      svg.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+      cell.setAttribute('tabindex', '0');
+    });
+    svg.addEventListener('click', event => {
+      const cell = event.target.closest('[data-idx]');
+      if (!cell) return;
+      const idx = Number(cell.dataset.idx);
+      onPlay(idx % size, Math.floor(idx / size));
+    });
+    svg.addEventListener('keydown', event => {
+      const cell = event.target.closest('[data-idx]');
+      if (!cell) return;
+      const idx = Number(cell.dataset.idx), x = idx % size, y = Math.floor(idx / size);
+      const next = { ArrowUp: Math.max(0, y - 1) * size + x, ArrowDown: Math.min(size - 1, y + 1) * size + x, ArrowLeft: y * size + Math.max(0, x - 1), ArrowRight: y * size + Math.min(size - 1, x + 1), Home: y * size, End: y * size + size - 1 };
+      if (event.key in next) {
+        event.preventDefault();
+        svg.querySelector(`[data-idx="${next[event.key]}"]`)?.focus();
+      } else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onPlay(x, y);
+      }
+    });
+  }
+  return wrapper;
+}
+
+function newSession(size = 9, level = 'easy', human = 1, opponent = 'local') {
+  return { state: createGame(size), level, human: opponent === 'chat' ? 1 : human, opponent, id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, dead: [], finalized: false };
+}
+
+function loadSession() {
+  if (unsavedSession) return unsavedSession;
+  try {
+    const record = JSON.parse(localStorage.getItem(GAME_KEY));
+    if (!record || ![9, 13, 19].includes(record.size) || !Object.hasOwn(LEVELS, record.level) || ![1, 2].includes(record.human) || !Array.isArray(record.moves) || typeof record.id !== 'string') return newSession();
+    let state = createGame(record.size);
+    for (const idx of record.moves) {
+      if (idx !== null && (!Number.isInteger(idx) || idx < 0 || idx >= state.board.length)) return newSession();
+      const result = idx === null ? pass(state) : play(state, idx);
+      if (!result.ok) return newSession();
+      state = result.state;
+    }
+    const dead = state.finished && Array.isArray(record.dead) ? record.dead.filter(idx => Number.isInteger(idx) && state.board[idx]) : [];
+    return { state, level: record.level, human: record.opponent === 'chat' ? 1 : record.human, opponent: record.opponent === 'chat' ? 'chat' : 'local', id: record.id, dead, finalized: state.finished && record.finalized === true };
+  } catch { return newSession(); }
+}
+
+function completedRecords() {
+  const records = JSON.parse(localStorage.getItem(RECORDS_KEY) || '[]');
+  return Array.isArray(records) ? records : [];
+}
+
+function saveSession(session) {
+  const { state, level, human, opponent, id, dead, finalized } = session;
+  try {
+    localStorage.setItem(GAME_KEY, JSON.stringify({ size: state.size, moves: state.moves.map(move => move.index), level, human, opponent, id, dead, finalized }));
+    if (finalized) {
+      const records = completedRecords();
+      if (!records.includes(id)) records.push(id);
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
+      localStorage.setItem(COUNT_KEY, String(records.length));
+    }
+    unsavedSession = null;
+    return true;
+  } catch {
+    unsavedSession = session;
+    return false;
+  }
+}
+
+const colorName = color => color === 1 ? '흑' : '백';
+const stoneIcon = color => `<span class="dm-stone ${color === 1 ? 'black' : 'white'}" aria-hidden="true"></span>`;
+
+export function renderGame(container, { onBack } = {}) {
+  let session = loadSession();
+  let aiTimer = null, hint = null, reviewPly = null, boardFocus = null, disposed = false;
+  let notice = '', stored = true, coach = '';
+  const root = document.createElement('section');
+  root.className = 'dm-game';
+  container.replaceChildren(root);
+  let settingsDialog = null;
+
+  function persist() { stored = saveSession(session); }
+
+  function aiTurn() {
+    if (session.opponent === 'chat' || aiTimer !== null || session.state.finished || session.state.turn === session.human || disposed) return;
+    aiTimer = setTimeout(() => {
+      aiTimer = null;
+      if (disposed || !root.isConnected || session.state.finished || session.state.turn === session.human) return;
+      const state = session.state;
+      const choice = suggest(state, session.level);
+      const result = choice.index === null ? pass(state) : play(state, choice.index);
+      if (!result.ok) { notice = result.reason; draw(); return; }
+      coach = choice.index === null ? 'AI가 한 수 쉬었습니다. 둘 곳이 남았으면 계속 두고, 끝났다고 판단하면 한 수 쉬기를 선택하세요.' : `${colorName(state.turn)} ${coordinate(choice.index, state.size)} · ${choice.reason}`;
+      session.state = result.state;
+      persist();
+      draw();
+    }, 310);
+  }
+
+  function humanMove(idx) {
+    const state = session.state;
+    if (session.finalized) return;
+    if (state.finished && idx !== null) {
+      if (!state.board[idx]) { notice = '사석으로 표시할 돌을 선택하세요.'; draw(); return; }
+      const chain = groupAt(state.board, state.size, idx).stones;
+      const dead = new Set(session.dead);
+      const removing = dead.has(idx);
+      chain.forEach(point => removing ? dead.delete(point) : dead.add(point));
+      session.dead = [...dead];
+      notice = removing ? '선택한 돌을 다시 살렸습니다.' : '선택한 돌을 사석으로 표시했습니다.';
+      persist(); draw(); return;
+    }
+    if (state.finished || state.turn !== session.human) return;
+    const result = idx === null ? pass(state) : play(state, idx);
+    if (!result.ok) { notice = result.reason; draw(); return; }
+    hint = null; notice = ''; coach = '';
+    session.state = result.state;
+    persist(); draw(); aiTurn();
+  }
+
+  function rewind() {
+    clearTimeout(aiTimer); aiTimer = null;
+    const state = session.state;
+    let count = state.turn === session.human ? 2 : 1;
+    if (state.finished) count = state.moves.at(-1)?.color === session.human ? 1 : 2;
+    session.state = undo(state, Math.min(state.moves.length, count));
+    session.dead = []; session.finalized = false;
+    hint = null; reviewPly = null; notice = '직전 내 차례로 돌아왔습니다.'; coach = '';
+    persist(); draw(); aiTurn();
+  }
+
+  function showSettings() {
+    if (settingsDialog?.open) return;
+    const { state, level, human, opponent } = session;
+    const dialog = document.createElement('dialog');
+    settingsDialog = dialog;
+    dialog.className = 'dm-game-dialog';
+    dialog.setAttribute('aria-labelledby', 'dm-settings-title');
+    const options = (name, choices, selected) => choices.map(([value, label]) => `<label><input type="radio" name="${name}" value="${value}" ${String(value) === String(selected) ? 'checked' : ''}><span>${label}</span></label>`).join('');
+    const form = document.createElement('form');
+    form.innerHTML = `
+      <div class="dm-dialog-head"><h2 id="dm-settings-title">새 대국 설정</h2><button type="button" data-close aria-label="닫기">${icon('close')}</button></div>
+      <fieldset>
+        <legend>대국 상대</legend>
+        <div class="dm-game-options">${options('opponent', [['local', '돌마루 AI'], ['chat', 'ChatGPT와 두기']], opponent)}</div>
+        <p class="dm-chat-help" hidden>내가 흑을 두면 대국 내용을 복사해 ChatGPT 채팅에 붙여 넣고, 백의 응수를 이곳에 입력합니다.</p>
+      </fieldset>
+      <fieldset>
+        <legend>바둑판 크기</legend>
+        <div class="dm-game-options">${options('size', [[9, '9줄'], [13, '13줄'], [19, '19줄']], state.size)}</div>
+      </fieldset>
+      <fieldset data-local-option>
+        <legend>AI 난이도</legend>
+        <div class="dm-game-options">${options('level', Object.entries(LEVELS), level)}</div>
+      </fieldset>
+      <fieldset data-local-option>
+        <legend>내 돌</legend>
+        <div class="dm-game-options">${options('human', [[1, `${stoneIcon(1)} 흑 · 선공`], [2, `${stoneIcon(2)} 백 · 후공`]], human)}</div>
+      </fieldset>
+      <p class="dm-dialog-note">${state.moves.length && !session.finalized ? '새 대국을 시작하면 현재 대국을 교체합니다.' : '흑이 먼저 두고, 백은 덤 7.5집을 받습니다.'}</p>
+      <button class="dm-game-primary" type="submit">새 대국 시작</button>`;
+    dialog.append(form); root.append(dialog);
+    const toggleLocalOptions = () => {
+      const chat = form.elements.opponent.value === 'chat';
+      form.querySelector('.dm-chat-help').hidden = !chat;
+      for (const field of form.querySelectorAll('[data-local-option]')) { field.disabled = chat; field.hidden = chat; }
+    };
+    form.onchange = toggleLocalOptions;
+    toggleLocalOptions();
+    form.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+    dialog.addEventListener('close', () => { dialog.remove(); settingsDialog = null; root.querySelector('[data-key="settings"]')?.focus(); }, { once: true });
+    form.onsubmit = event => {
+      event.preventDefault();
+      const values = new FormData(form);
+      clearTimeout(aiTimer); aiTimer = null;
+      session = newSession(Number(values.get('size')), values.get('level') || 'easy', Number(values.get('human')) || 1, values.get('opponent'));
+      hint = null; reviewPly = null; boardFocus = null; notice = ''; coach = '';
+      dialog.close(); persist(); draw(); aiTurn();
+    };
+    dialog.showModal();
+  }
+
+  function draw() {
+    const { state, human, level, finalized, opponent } = session;
+    const isChat = opponent === 'chat';
+    const isScoring = state.finished && !finalized;
+    const isThinking = !state.finished && state.turn !== human;
+    const shown = reviewPly == null ? state : undo(state, state.moves.length - reviewPly);
+    const last = shown.moves.at(-1);
+    const scored = state.finished ? score(state, session.dead) : null;
+    const resultText = scored?.winner ? `${colorName(scored.winner)} ${scored.margin}집 승` : '무승부';
+    const phase = finalized ? '대국 종료' : isScoring ? '계가 중' : isThinking ? (isChat ? 'ChatGPT의 차례' : 'AI의 차례') : '나의 차례';
+    const prev = root.contains(document.activeElement) ? document.activeElement : null;
+    const key = prev?.dataset.key;
+    if (prev?.dataset.idx !== undefined) boardFocus = Number(prev.dataset.idx);
+    else if (prev) boardFocus = null;
+    const main = document.createElement('div');
+    main.className = 'dm-game-main';
+    main.innerHTML = `
+      <header class="dm-game-head">
+        <div><h1>AI 대국</h1><p>${isChat ? 'ChatGPT와 대국 내용을 주고받으며 한 수씩 두세요.' : '돌마루 AI와 한 수씩 두며 바둑의 감각을 익혀 보세요.'}</p></div>
+        <button type="button" data-key="settings" class="dm-game-secondary">${icon('settings')}대국 설정</button>
+      </header>
+      <div class="dm-game-layout">
+        <div class="dm-game-left">
+          <section class="dm-game-panel dm-game-arena" aria-label="대국 바둑판">
+            <div class="dm-arena-head"><div class="dm-arena-title">${icon('board')}<strong>${state.size}줄 대국</strong></div><span class="dm-phase ${isThinking ? 'thinking' : ''}"><span></span>${phase}</span></div>
+            <div class="dm-board-slot"></div>
+            <div class="dm-board-caption"><span>${shown.moves.length}수${last ? ` · ${colorName(last.color)} ${last.index == null ? '한 수 쉼' : coordinate(last.index, state.size)}` : ' · 흑 선공'}</span><span>면적 계가 · 덤 ${state.komi}집</span></div>
+          </section>
+          <div class="dm-game-actions"></div>
+          <p class="dm-notice" role="status" aria-live="polite"></p>
+        </div>
+        <aside class="dm-game-aside">
+          <section class="dm-game-panel dm-player-panel"><h2>대국 정보</h2><div class="dm-players"></div></section>
+          <section class="dm-game-panel dm-advice"><h2>${icon('book')}<span>${state.finished ? '계가 안내' : '한 수 코치'}</span></h2><p></p></section>
+          <section class="dm-game-panel dm-moves"><h2>${icon('history')}최근 수순</h2><div class="dm-move-list"></div></section>
+        </aside>
+      </div>`;
+    const previousMain = root.querySelector('.dm-game-main');
+    if (previousMain) previousMain.replaceWith(main); else root.prepend(main);
+    main.querySelector('[data-key="settings"]').onclick = showSettings;
+    const point = idx => idx == null ? null : { x: idx % state.size, y: Math.floor(idx / state.size) };
+    const showScore = state.finished && (reviewPly == null || reviewPly === state.moves.length);
+    main.querySelector('.dm-board-slot').append(createBoard({
+      size: state.size, stones: shown.board, disabled: finalized || isThinking,
+      onPlay: (x, y) => humanMove(y * state.size + x), label: `${state.size}줄 대국 바둑판`,
+      toPlay: human, lastMove: point(last?.index), hint: point(hint?.index),
+      dead: showScore ? session.dead : [], territory: showScore ? scored.territory : [],
+    }));
+    if (isChat && isThinking) {
+      const chatTurn = renderChatTurn(state, idx => {
+        if (disposed || session.state !== state || state.turn !== 2) return '현재 대국의 백 차례를 확인해 주세요.';
+        const reply = idx === null ? pass(state) : play(state, idx);
+        if (!reply.ok) return reply.reason;
+        session.state = reply.state;
+        hint = null; coach = ''; notice = idx === null ? 'ChatGPT가 한 수 쉬었습니다.' : `ChatGPT가 ${coordinate(idx, state.size)}에 두었습니다.`;
+        persist(); draw(); return null;
+      });
+      main.querySelector('.dm-game-aside').prepend(chatTurn);
+    }
+    main.querySelector('.dm-players').innerHTML = [1, 2].map(color => {
+      const name = color === human ? '나' : isChat ? 'ChatGPT' : '돌마루 AI';
+      const levelText = color !== human && !isChat ? ` · ${LEVELS[level]}` : '';
+      return `<div class="dm-player">
+        ${stoneIcon(color)}
+        <div><strong>${name}</strong><small>${colorName(color)}돌${levelText}</small></div>
+        <span>따낸 돌 <b>${state.captures[color]}</b></span>
+      </div>`;
+    }).join('');
+    const advice = main.querySelector('.dm-advice p');
+    if (finalized) {
+      advice.textContent = `흑 ${scored.black}집, 백 ${scored.white}집입니다. 백 점수에 덤 ${state.komi}집을 포함했습니다.`;
+    } else if (isScoring) {
+      advice.textContent = '죽은 돌을 눌러 한 덩어리씩 표시하세요. 살아 있는 돌과 둘러싼 빈 점을 합산합니다. 결과가 맞으면 계가를 확정하세요.';
+    } else if (hint) {
+      advice.textContent = `추천 수 ${hint.index == null ? '한 수 쉼' : coordinate(hint.index, state.size)} · ${hint.reason}`;
+    } else if (coach) {
+      advice.textContent = coach;
+    } else {
+      advice.textContent = state.moves.length
+        ? '두기 전에 내 돌과 상대 돌에 남은 활로를 살펴보세요. 힌트를 누르면 추천 수와 이유를 확인할 수 있습니다.'
+        : '교차점에 돌을 놓으세요. 처음에는 귀 부근에서 시작하면 적은 돌로 자리를 잡기 좋습니다.';
+    }
+    const moves = main.querySelector('.dm-move-list');
+    if (shown.moves.length) {
+      const start = Math.max(0, shown.moves.length - 5);
+      moves.innerHTML = shown.moves.slice(start).map((m, i) => `<div><span>${start + i + 1}수</span>${stoneIcon(m.color)}<strong>${m.index === null ? '한 수 쉼' : coordinate(m.index, state.size)}</strong><small>${m.captured ? `${m.captured}점 따냄` : ''}</small></div>`).reverse().join('');
+    } else moves.innerHTML = '<p>첫 수를 두면 기보가 시작됩니다.</p>';
+    const actions = main.querySelector('.dm-game-actions');
+    const addBtn = (key, text, picture, handler, disabled = false, primary = false) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.key = key; button.disabled = disabled;
+      button.className = primary ? 'dm-game-primary' : 'dm-game-secondary';
+      button.innerHTML = `${picture ? icon(picture) : ''}${text}`;
+      button.onclick = handler; actions.append(button);
+    };
+    if (finalized) {
+      const result = document.createElement('div'); result.className = 'dm-final-result';
+      result.innerHTML = `<strong>${icon('trophy')}${resultText}</strong><span>흑 ${scored.black}집 · 백 ${scored.white}집</span>`; actions.append(result);
+      const review = document.createElement('label'); review.className = 'dm-review';
+      review.innerHTML = `<span>기보 복기 <b>${shown.moves.length} / ${state.moves.length}수</b></span><input type="range" data-key="review" min="0" max="${state.moves.length}" value="${shown.moves.length}" aria-label="복기 수순">`;
+      review.querySelector('input').onchange = event => { reviewPly = Number(event.target.value); draw(); };
+      actions.append(review);
+      if (onBack) addBtn('back', '학습 홈', '', onBack);
+      addBtn('new', '새 대국', 'board', showSettings, false, true);
+    } else if (isScoring) {
+      const result = document.createElement('div'); result.className = 'dm-final-result';
+      result.innerHTML = `<strong>예상 결과 · ${resultText}</strong><span>흑 ${scored.black}집 · 백 ${scored.white}집</span>`; actions.append(result);
+      addBtn('undo', '대국 재개', 'undo', rewind);
+      addBtn('finish', '계가 확정', 'trophy', () => { session.finalized = true; notice = '대국 결과를 확정했습니다.'; persist(); draw(); }, false, true);
+    } else {
+      const canUndo = state.moves.some(move => move.color === human);
+      addBtn('undo', '무르기', 'undo', rewind, !canUndo);
+      addBtn('hint', '힌트', 'hint', () => { hint = suggest(state, 'hard'); notice = hint.index == null ? '한 수 쉬기를 추천합니다.' : `${coordinate(hint.index, state.size)}에 추천 수를 표시했습니다.`; draw(); }, isThinking);
+      addBtn('pass', '한 수 쉬기', 'pass', () => humanMove(null), isThinking);
+    }
+    const msg = main.querySelector('.dm-notice');
+    msg.textContent = [notice, !stored ? '기기 저장 공간을 사용할 수 없어 이 창에서만 대국을 이어갈 수 있습니다.' : ''].filter(Boolean).join(' ');
+    if (!settingsDialog?.open) {
+      if (key) main.querySelector(`[data-key="${key}"]:not(:disabled)`)?.focus({ preventScroll: true });
+      else if (boardFocus !== null && (prev || document.activeElement === document.body)) main.querySelector(`[data-idx="${boardFocus}"]`)?.focus({ preventScroll: true });
+    }
+  }
+  draw(); aiTurn();
+  return () => { disposed = true; clearTimeout(aiTimer); if (settingsDialog?.open) settingsDialog.close(); };
+}
