@@ -71,6 +71,27 @@ test('ko recapture requires an intervening threat and reply', () => {
   }
 });
 
+test('the corner net captures either extension without atari on the first move', () => {
+  const net = place(initialLessonPosition(lesson('corner-net')), 'B2');
+  assert.equal(groupAt(net.board, 9, index('A1')).liberties.length, 2);
+  for (const [extension, capture] of [['A2','B1'], ['B1','A2']]) {
+    const end = place(place(net, extension), capture);
+    assert.equal(end.captures[1], 2);
+  }
+});
+
+test('both sente exchanges force atari, then the corner closes on black’s turn', () => {
+  const entry = lesson('sente-exchange');
+  for (const [first, reply] of Object.entries(entry.steps[0].replies)) {
+    const atari = place(initialLessonPosition(entry), first);
+    assert.deepEqual(groupAt(atari.board, 9, index('G7')).liberties, [index(reply)]);
+    const connected = place(atari, reply);
+    assert.ok(groupAt(connected.board, 9, index('G7')).liberties.length > 1);
+    const end = place(connected, 'C2');
+    for (const p of ['A1','A2','B1','B2']) assert.equal(score(end).territory[index(p)], 1);
+  }
+});
+
 test('the vital point reduces the separated white chain to a single eye', () => {
   const [invasion] = finalPositions(lesson('vital-point'));
   const line = ['D5','F5','E4','E5','F5','E5'];

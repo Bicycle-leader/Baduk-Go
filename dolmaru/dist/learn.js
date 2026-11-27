@@ -1,5 +1,6 @@
 import { createBoard } from './game.js';
 import { coordinate, fromPosition, play } from './engine.js';
+import { createVoiceCoach } from './voice-coach.js';
 
 export const levels = [
   { id: 'beginner', title: '기초', description: '첫 수를 놓고, 돌의 숨길을 세며, 내 돌을 연결합니다.' },
@@ -105,6 +106,17 @@ const content = [
     result: '백 여섯 점을 한꺼번에 잡았어요. 이 축에서는 도망가는 길에 백의 지원군이 없어서 변까지 단수가 이어졌습니다.',
   },
   {
+    id: 'corner-net', level: 'intermediate', title: '귀의 두 출구에 장문 씌우기', summary: '단수 없이 백을 가두고, 뻗는 쪽을 보고 마무리합니다.', minutes: 4, sources: ['tactics'],
+    black: 'A3 C1', white: 'A1',
+    concept: '장문은 상대 돌에서 한 칸 떨어져 도망갈 길을 막는 수입니다. 이 귀에서는 두 방향에 흑돌이 하나씩 기다립니다. 그 사이의 길목을 차지한 뒤 백이 뻗을 때마다 새 활로가 생기는지 세어 보세요.',
+    prompt: '백 A1에는 위와 오른쪽 두 활로가 있습니다. 둘 중 어느 쪽도 직접 메우지 않고 두 길을 함께 막으세요.',
+    steps: [
+      { at: 'B2', reply: 'A2', hint: '백의 대각선에 두면 A2에서 오른쪽으로도, B1에서 위로도 빠져나가지 못합니다.' },
+      { at: 'B1', prompt: '백이 A2로 뻗었습니다. 한 덩어리가 된 백 두 점의 마지막 활로를 막으세요.', hint: 'A3과 B2는 이미 흑입니다. A1 오른쪽을 보세요.' },
+    ],
+    result: '백 두 점을 잡았습니다. 첫 수에 백이 반대로 B1로 뻗었다면 흑 A2로 잡습니다. 장문을 둔 뒤에는 어느 출구로 뻗어도 새 활로가 생기지 않습니다.',
+  },
+  {
     id: 'snapback', level: 'advanced', title: '한 점을 내주는 환격', summary: '먹여친 한 점을 내주고 백 석 점을 되땁니다.', minutes: 5, sources: ['tactics','videos'],
     black: 'C1 C2 B3', white: 'A1 B1 A3',
     concept: '내 돌을 일부러 잡히게 한 뒤 같은 자리에 다시 두어 더 큰 무리를 잡는 수가 환격입니다. 돌을 내주기 전에 상대가 따낸 직후의 활로를 세어 보세요. 패와 달리 되딴 뒤의 판 모양이 달라집니다.',
@@ -137,6 +149,17 @@ const content = [
       { at: 'C1', prompt: '백도 흑의 바깥 활로를 메웠습니다. 이제 양쪽이 공유한 마지막 활로를 차지하세요.', hint: 'B1과 D1 사이의 빈 점에서 백 두 점을 잡을 수 있어요.' },
     ],
     result: '백 두 점을 들어내며 흑에 새 활로가 생겼습니다. 첫 수부터 C1을 메웠다면 백 A1에 흑이 먼저 잡혔을 거예요.',
+  },
+  {
+    id: 'sente-exchange', level: 'advanced', title: '선수 교환 뒤 다른 귀로', summary: '백의 응수를 확인한 뒤 귀의 끝내기로 손을 돌립니다.', minutes: 5, sources: ['rules','videos'],
+    black: 'F7 G8 H8 J7 A3 B3 C3 C1', white: 'G7 H7 G5 H5',
+    concept: '상대가 받아 준 뒤 내가 먼저 다른 곳에 둘 수 있으면 그 교환은 선수입니다. 단수를 쳐도 상대가 손을 뺄 수 있으므로, 무엇을 잡을 수 있는지와 상대의 실제 응수를 함께 확인하세요.',
+    prompt: '오른쪽 위 백 G7·H7의 두 활로 중 하나를 막아 단수를 거세요. 이 연습에서 백은 두 점을 구합니다.',
+    steps: [
+      { at: ['G6','H6'], replies: { G6:'H6', H6:'G6' }, hint: '백 두 점의 바로 아래에 남은 G6과 H6을 보세요.' },
+      { at: 'C2', prompt: '백이 아래쪽 무리에 이었습니다. 이제 왼쪽 아래 귀로 옮겨 네 빈 점의 경계를 닫으세요.', hint: 'C1과 C3 사이를 이으면 안쪽의 A1·A2·B1·B2가 바깥과 나뉩니다.' },
+    ],
+    result: '백이 두 점을 구한 뒤 흑에게 차례가 돌아와 C2에 이었습니다. 먼저 C2를 두었다면 백이 오른쪽 위를 미리 보강할 기회가 있었습니다.',
   },
   {
     id: 'vital-point', level: 'advanced', title: '눈 모양의 급소에 치중', summary: '백의 안쪽 공간에 들어가 두 눈을 막습니다.', minutes: 6, sources: ['eyes','tactics'],
@@ -257,7 +280,7 @@ function renderLesson(container, lesson, options) {
     return `<a href="${source.url}" target="_blank" rel="noopener noreferrer">${source.provider} · ${source.title} ${icon('link')}</a>`;
   }).join('');
   container.innerHTML = `<article class="lr-page lr-lesson">
-    <button type="button" class="lr-crumb" data-list>${icon('back')} ${names[lesson.level]}</button>
+    <button type="button" class="lr-crumb" data-list>${icon('back')} ${options.fromRank ? options.fromRank + '급 교실' : names[lesson.level]}</button>
     <header class="lr-title"><div class="lr-meta"><span class="lr-level">${level.title}</span>${duration(lesson.minutes)}</div><h1>${lesson.title}</h1></header>
     <div class="lr-workspace">
       <section class="lr-play-panel" aria-label="착수 연습"><div class="lr-panel-head"><span><i class="lr-black-stone"></i> 흑으로 두기</span><span data-counter></span></div><div class="lr-board" data-board></div>
@@ -266,7 +289,7 @@ function renderLesson(container, lesson, options) {
       <div class="lr-notes"><section class="lr-concept"><h2>${icon('book')} 개념 익히기</h2><p>${lesson.concept}</p></section>
         <section class="lr-task"><h2 data-task-title>바둑판에서 풀어보기</h2><p data-prompt></p><div class="lr-hint" data-hint-text hidden></div>
           <p class="lr-feedback" role="status" aria-live="polite" data-feedback></p>
-          <button class="lr-primary" type="button" data-next hidden>${nextLesson ? '다음 레슨' : '커리큘럼으로'}</button></section>
+          <button class="lr-primary" type="button" data-next hidden>${options.fromRank ? options.fromRank + '급 교실로 돌아가기' : nextLesson ? '다음 레슨' : '커리큘럼으로'}</button></section>
         <aside class="lr-related"><h3>함께 읽기</h3>${links}</aside></div>
     </div></article>`;
   const find = selector => container.querySelector(selector);
@@ -275,6 +298,9 @@ function renderLesson(container, lesson, options) {
   const hintText = find('[data-hint-text]');
   const feedback = find('[data-feedback]');
   const nextButton = find('[data-next]');
+  const voice = createVoiceCoach();
+  find('.lr-task').append(voice.element);
+  let attemptNumber = 0;
   const done = () => stepIndex === lesson.steps.length;
 
   function updateBoard() {
@@ -305,9 +331,11 @@ function renderLesson(container, lesson, options) {
     const attempt = play(state, index);
     const step = lesson.steps[stepIndex];
     const choices = Array.isArray(step.at) ? step.at : [step.at];
+    voice.stop();
     if (!attempt.ok || !choices.includes(notation)) {
       feedback.textContent = attempt.ok ? `${notation}에 두면 이번 목표를 이루기 어려워요. ${step.hint}` : attempt.reason;
       feedback.dataset.kind = 'retry';
+      voice.setText(feedback.textContent, { auto: true, key: ++attemptNumber });
       return;
     }
     const hadBoardFocus = board.contains(document.activeElement);
@@ -326,6 +354,7 @@ function renderLesson(container, lesson, options) {
       feedback.textContent = `흑 ${notation}에 이어 백이 ${reply}에 두었습니다.`;
     }
     update();
+    voice.setText(feedback.textContent + ' ' + find('[data-prompt]').textContent);
     if (hadBoardFocus) {
       if (done()) nextButton.focus({ preventScroll: true });
       else board.querySelector(`[data-idx="${index}"]`)?.focus({ preventScroll: true });
@@ -339,12 +368,25 @@ function renderLesson(container, lesson, options) {
     hintVisible = false;
     feedback.textContent = '';
     update();
+    voice.stop();
+    voice.setText(lesson.title + '. ' + lesson.concept + ' ' + lesson.prompt);
   }
-  find('[data-list]').addEventListener('click', () => navigate(container, options, { level: lesson.level }));
-  hintButton.addEventListener('click', () => { hintVisible = !hintVisible; update(); });
+  function leaveLesson(destination) {
+    voice.dispose();
+    if (options.fromRank) location.hash = '/rank/' + options.fromRank;
+    else navigate(container, options, destination);
+  }
+  find('[data-list]').addEventListener('click', () => leaveLesson({ level: lesson.level }));
+  hintButton.addEventListener('click', () => {
+    hintVisible = !hintVisible;
+    update();
+    voice.stop();
+    voice.setText(hintVisible ? hintText.textContent : find('[data-prompt]').textContent);
+  });
   find('[data-reset]').addEventListener('click', reset);
-  nextButton.addEventListener('click', () => navigate(container, options, nextLesson ? { level: nextLesson.level, lessonId: nextLesson.id } : {}));
+  nextButton.addEventListener('click', () => leaveLesson(nextLesson ? { level: nextLesson.level, lessonId: nextLesson.id } : {}));
   reset();
+  return () => voice.dispose();
 }
 
 export function renderResources(container, { onBack } = {}) {

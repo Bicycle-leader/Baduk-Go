@@ -51,6 +51,30 @@ body:has(#main > .dm-game) :is(.site-header, .site-footer) { display: none; }
 .dm-notice:empty { display: none; }
 .dm-engine-status { margin: 8px 2px 0; font-size: .9rem; color: #67522f; }
 .dm-engine-status:empty { display: none; }
+.dm-rule-error, .dm-tactical { margin: 0 0 10px; padding: 12px 14px; border: 1px solid #d8c09f; border-left: 4px solid #9a6e3c; border-radius: 9px; background: #fcf4e8; color: #65472c; }
+.dm-rule-error { background: #faf0eb; color: #803e2d; border-color: #d5a998; border-left-color: #a5543e; }
+.dm-rule-error p, .dm-tactical p { font-size: .96rem; line-height: 1.62; margin: 5px 0 0; }
+.dm-tactical h2 { font-size: 1.08rem; line-height: 1.45; margin: 3px 0 0; letter-spacing: -.025em; }
+.dm-tactical [data-ply], .dm-tactical [data-observed] { font-size: .86rem; }
+.dm-tactical [data-ply] { font-weight: 650; }
+.dm-tactical [data-observed]:empty { display: none; }
+.dm-tactical button { margin-top: 8px; min-height: 36px; padding: 7px 10px; }
+.dm-game-voice { margin-top: 8px; }
+.dm-voice-coach { background: #eff3ec; border: 1px solid #d1dece; border-radius: 9px; padding: 10px 12px; color: #35543d; }
+.dm-voice-controls { display: flex; gap: 6px 9px; flex-wrap: wrap; align-items: center; }
+.dm-voice-controls label { display: inline-flex; align-items: center; gap: 5px; font-size: .9rem; font-weight: 650; cursor: pointer; }
+.dm-voice-controls input { accent-color: #365e44; width: 1.1rem; height: 1.1rem; }
+.dm-voice-controls button { min-height: 34px; border: 1px solid #b8c9b7; background: #fffefa; color: #35543d; padding: 4px 9px; border-radius: 5px; font: inherit; font-size: .88rem; cursor: pointer; }
+.dm-voice-controls button:disabled { opacity: .54; cursor: default; }
+.dm-voice-status { margin: 5px 0 0; font-size: .87rem; line-height: 1.5; }
+.dm-voice-status:empty { display: none; }
+.dm-variation-dialog.dm-game-dialog { width: min(580px, calc(100% - 22px)); max-height: calc(100dvh - 22px); padding: clamp(13px, 2.6vw, 24px); }
+.dm-variation-dialog .dm-dialog-head { margin-bottom: 12px; }
+.dm-variation-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.dm-variation-tabs button { flex: 1 1 auto; padding: 6px 8px; min-height: 36px; border: 1px solid #c6d2c3; border-radius: 5px; background: #fffefa; color: #37553d; font-size: .9rem; }
+.dm-variation-tabs button[aria-pressed="true"] { background: #31563e; color: white; border-color: #31563e; }
+.dm-variation-board { margin: auto; width: min(100%, max(180px, calc(100dvh - 225px))); }
+.dm-variation-caption { font-size: .96rem; color: #475746; margin: 12px 0 0; line-height: 1.6; }
 .dm-ml-panel { border-color: #bacbbd; border-top: 3px solid #3e6a53; }
 .dm-ml-panel header { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .dm-ml-library { font-size: .81rem; letter-spacing: .035em; color: #506953; font-weight: 650; }
@@ -86,6 +110,16 @@ body:has(#main > .dm-game) :is(.site-header, .site-footer) { display: none; }
 .dm-stone.white { border: 1px solid #c5c5b9; background: radial-gradient(at 30% 20%, white 15%, #faf9f3 53%, #d5d5c9 90%); }
 .dm-advice { background: #eaf0e7; border-color: #d6e2d2; }
 .dm-advice p { margin: 11px 0 0; color: #435643; font-size: .98rem; line-height: 1.72; }
+.dm-rank-coach header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dm-rank-coach select { font: inherit; font-size: .91rem; color: #2d503d; border: 1px solid #a9bdab; border-radius: 6px; padding: 5px 7px; background: #fcfdf9; cursor: pointer; }
+.dm-rank-coach select:focus-visible, .dm-rank-link:focus-visible { outline: 3px solid #688e72; outline-offset: 2px; }
+.dm-rank-link { display: inline-block; margin-top: 7px; color: #31563f; font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+.dm-rank-coach .dm-rank-goal { margin: 2px 0 9px; font-size: .91rem; }
+.dm-coach-position { border-top: 1px solid #cbd9c7; padding-top: 10px; }
+.dm-coach-position strong { font-size: .94rem; font-weight: 700; color: #2e4b35; }
+.dm-coach-position p { margin: 4px 0 0; }
+.dm-rank-coach .dm-engine-note { margin-top: 9px; color: #5c6958; font-size: .88rem; }
+.dm-rank-coach .dm-engine-note:empty { display: none; }
 .dm-move-list { margin-top: 10px; }
 .dm-move-list p { color: #697163; margin: 9px 0 0; font-size: .94rem; }
 .dm-move-list > div { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #e9eae3; font-size: .9rem; }

@@ -1,8 +1,10 @@
 import { getDailyLesson, getLearningProgress, lessons, levels, renderLearn, renderResources, resources } from './learn.js';
 import { renderGame } from './game.js';
+import { getRankProgress, renderRankClass } from './rank-class.js';
+import { getStudyRank, rankCourse } from './rank-course.js';
 
 const main = document.querySelector('#main');
-const titles = { home: '학습 홈', learn: '커리큘럼', resources: '자료실', game: 'AI 대국', progress: '나의 학습' };
+const titles = { home: '학습 홈', rank: '급수별 교실', learn: '커리큘럼', resources: '자료실', game: 'AI 대국', progress: '나의 학습' };
 const courses = {
   beginner: { title: '바둑의 첫걸음', summary: '착수와 활로, 돌을 잡고 잇는 법' },
   intermediate: { title: '전술과 수읽기', summary: '집과 두 눈, 양단수와 축의 원리' },
@@ -65,17 +67,25 @@ function resourceRow() {
   }).join('') + '</div></section>';
 }
 function home() {
-  const progress = getLearningProgress();
   let active = false;
   try { const saved = JSON.parse(localStorage.getItem('dolmaru.game.v1')); active = Array.isArray(saved?.moves) && saved.moves.length > 0 && !saved.finalized; } catch {}
-  main.innerHTML = '<div class="wrap home"><section class="hero"><div class="hero-copy"><div class="hero-label"><span></span>바둑 학습 스튜디오</div><h1>첫 수부터, 깊은 수까지.</h1><p>릴라 제로와 바둑을 두고, 내 기보로<br class="mobile-break"> 다음 수를 예측하는 모델을 학습해 보세요.</p><div class="hero-actions"><a class="hero-primary" href="#/game">' + icon('play') + (active ? '대국 이어 두기' : 'AI 대국 시작') + '</a><a class="hero-secondary" href="' + lessonUrl(nextLesson(progress)) + '">' + icon('book') + (progress.count ? '학습 이어가기' : '기초부터 배우기') + '</a></div></div></section><div class="learning-row"><section class="course-section">' + sectionHeading('단계별 커리큘럼','전체 보기','#/learn') + '<div class="course-list">' + levels.map(courseCard).join('') + '</div></section>' + dailyPanel() + '</div>' + resourceRow() + '</div>';
+  main.innerHTML = '<div class="wrap home"><section class="hero"><div class="hero-copy"><div class="hero-label"><span></span>바둑 학습 스튜디오</div><h1>첫 수부터, 깊은 수까지.</h1><p>내 급수에 맞는 한 수를 배우고,<br class="mobile-break"> 릴라 제로와의 대국에서 써 보세요.</p><div class="hero-actions"><a class="hero-primary" href="#/game">' + icon('play') + (active ? '대국 이어 두기' : 'AI 대국 시작') + '</a><a class="hero-secondary" href="#/rank">' + icon('book') + '급수별로 배우기</a></div></div></section><div class="learning-row"><section class="course-section">' + sectionHeading('단계별 커리큘럼','전체 보기','#/learn') + '<div class="course-list">' + levels.map(courseCard).join('') + '</div></section>' + dailyPanel() + '</div>' + resourceRow() + '</div>';
+}
+function rankProgressSection() {
+  const course = rankCourse.find(item => item.rank === getStudyRank());
+  const progress = getRankProgress();
+  return `<section class="rank-summary"><div><h2>급수별 교실</h2>
+    <p>${course.rank}급 · ${course.title}</p>
+    <div class="rank-summary-progress"><progress value="${progress.count}" max="${progress.total}" aria-label="급수별 확인 문제 진도"></progress>
+      <span>확인 문제 ${progress.count} / ${progress.total}개 완료</span></div></div>
+    <a class="small-cta" href="#/rank/${course.rank}">${course.rank}급 교실 열기</a></section>`;
 }
 function progressView() {
   const p = getLearningProgress();
   let games = 0;
   try { games = Number.parseInt(localStorage.getItem('dolmaru.games.completed.v1'),10) || 0; } catch {}
   const remaining = nextLesson(p);
-  main.innerHTML = '<div class="wrap progress-page"><div class="page-crumb"><a href="#/home">학습 홈</a> / 나의 학습</div><h1>나의 학습</h1><p class="page-desc">이 브라우저에 저장된 강의 진도와 대국 기록입니다.</p><div class="stats">' + [['완료한 강의',p.count + ' / ' + p.total + '강','book'],['전체 진도',Math.round(100*p.count/p.total) + '%','bars'],['마친 대국',games + '국','grid']].map(([label,value,ico]) => '<div>' + icon(ico) + '<small>' + label + '</small><strong>' + value + '</strong></div>').join('') + '</div><div class="progress-heading"><h2>과정별 진도</h2><a class="small-cta" href="' + lessonUrl(remaining) + '">' + (p.count && p.count < p.total ? '다음 강의 듣기' : p.count ? '다시 학습하기' : '첫 강의 시작') + '</a></div><div class="progress-courses">' + levels.map(level => {
+  main.innerHTML = '<div class="wrap progress-page"><div class="page-crumb"><a href="#/home">학습 홈</a> / 나의 학습</div><h1>나의 학습</h1><p class="page-desc">이 브라우저에 저장된 강의 진도와 대국 기록입니다.</p><div class="stats">' + [['완료한 강의',p.count + ' / ' + p.total + '강','book'],['강의 진도',Math.round(100*p.count/p.total) + '%','bars'],['마친 대국',games + '국','grid']].map(([label,value,ico]) => '<div>' + icon(ico) + '<small>' + label + '</small><strong>' + value + '</strong></div>').join('') + '</div>' + rankProgressSection() + '<div class="progress-heading"><h2>과정별 진도</h2><a class="small-cta" href="' + lessonUrl(remaining) + '">' + (p.count && p.count < p.total ? '다음 강의 듣기' : p.count ? '다시 학습하기' : '첫 강의 시작') + '</a></div><div class="progress-courses">' + levels.map(level => {
     const info = p.byLevel[level.id];
     return '<section><h3>' + courses[level.id].title + '<small>' + info.done + ' / ' + info.total + '강</small></h3><progress value="' + info.done + '" max="' + info.total + '" aria-label="' + level.title + ' 진도"></progress>' + lessons.filter(item => item.level === level.id).map(item => '<a href="' + lessonUrl(item) + '"><span>' + item.title + '</span><small>' + (p.completed.includes(item.id) ? '완료' : '학습하기') + '</small></a>').join('') + '</section>';
   }).join('') + '</div></div>';
@@ -84,7 +94,7 @@ let dispose;
 function route() {
   if (typeof dispose === 'function') dispose();
   dispose = undefined;
-  const [,requested,level,lessonId] = location.hash.split('/');
+  const [,requested,level,lessonId,origin,rankParam] = location.hash.split('/');
   const page = Object.hasOwn(titles,requested) ? requested : 'home';
   document.title = titles[page] + ' · 돌마루 바둑 스튜디오';
   document.querySelectorAll('[data-nav]').forEach(link => {
@@ -94,7 +104,10 @@ function route() {
   main.replaceChildren();
   const onBack = () => { location.hash = '/home'; };
   if (page === 'learn') {
-    dispose = renderLearn(main,{onBack,level,lessonId,onNavigate:({level,lessonId}) => { location.hash = ['/learn',level,lessonId].filter(Boolean).join('/'); }});
+    const fromRank = origin === 'rank' && rankCourse.find(item => String(item.rank) === rankParam && item.lessonId === lessonId);
+    dispose = renderLearn(main,{onBack,level,lessonId,fromRank:fromRank?.rank,onNavigate:({level,lessonId}) => { location.hash = ['/learn',level,lessonId].filter(Boolean).join('/'); }});
+  } else if (page === 'rank') {
+    dispose = renderRankClass(main, level);
   } else if (page === 'game') dispose = renderGame(main,{onBack});
   else if (page === 'resources') dispose = renderResources(main,{onBack});
   else if (page === 'progress') progressView();
