@@ -49,6 +49,26 @@ body:has(#main > .dm-game) :is(.site-header, .site-footer) { display: none; }
 .dm-game-actions .dm-game-secondary { padding-inline: 9px; gap: 5px; }
 .dm-notice { color: #52664f; font-size: .92rem; margin: 10px 2px 0; }
 .dm-notice:empty { display: none; }
+.dm-engine-status { margin: 8px 2px 0; font-size: .9rem; color: #67522f; }
+.dm-engine-status:empty { display: none; }
+.dm-ml-panel { border-color: #bacbbd; border-top: 3px solid #3e6a53; }
+.dm-ml-panel header { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.dm-ml-library { font-size: .81rem; letter-spacing: .035em; color: #506953; font-weight: 650; }
+.dm-ml-panel header h2 { margin-top: 2px; }
+.dm-ml-panel .dm-game-primary, .dm-ml-panel .dm-game-secondary { min-height: 38px; padding: 6px 13px; }
+.dm-ml-info, .dm-ml-dataset, .dm-ml-status { color: #526154; font-size: .89rem; line-height: 1.55; }
+.dm-ml-info { margin: 8px 0 0; }
+.dm-ml-status { margin: 8px 0 0; }
+.dm-ml-status:empty, .dm-ml-choices:empty { display: none; }
+.dm-ml-choices { padding: 0; list-style: none; margin: 10px 0 0; }
+.dm-ml-choices li { display: grid; grid-template-columns: 20px minmax(52px, auto) 1fr auto; gap: 9px; align-items: center; margin-top: 6px; font-size: .89rem; font-variant-numeric: tabular-nums; }
+.dm-ml-rank { display: grid; place-items: center; background: #245741; color: #fff; font-weight: 650; border-radius: 50%; aspect-ratio: 1; font-size: .81rem; }
+.dm-ml-bar { height: 5px; border-radius: 4px; background: #e7ede5; overflow: hidden; }
+.dm-ml-bar > span { background: #688d74; display: block; height: 100%; }
+.dm-ml-training { border-top: 1px solid #dce4da; margin-top: 12px; padding-top: 9px; }
+.dm-ml-training summary { cursor: pointer; font-size: .94rem; font-weight: 650; color: #355342; }
+.dm-ml-dataset { margin: 8px 0; }
+.dm-ml-training progress { width: 100%; accent-color: #365e49; margin-top: 9px; }
 .dm-game-panel h2, .dm-dialog-head h2 { margin: 0; font-size: 1.1rem; font-weight: 720; letter-spacing: -.04em; color: #2a3c2f; }
 .dm-game-panel h2 svg { color: #66816b; }
 .dm-players { margin-top: 10px; }
@@ -94,6 +114,7 @@ body:has(#main > .dm-game) :is(.site-header, .site-footer) { display: none; }
 .dm-game-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .dm-game-options label > span { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px; font-size: .92rem; border: 1px solid #dadfd4; border-radius: 8px; cursor: pointer; }
 .dm-game-options input:checked + span { color: #294c34; border-color: #78967b; background: #e8efe4; font-weight: 650; }
+.dm-game-options input:disabled + span { color: #737b70; background: #f3f4ef; border-color: #e3e6dd; cursor: default; }
 .dm-game-options .dm-stone { width: 14px; height: 14px; }
 .dm-game-dialog .dm-game-primary { width: 100%; }
 .dm-dialog-note { margin: 18px 0 12px; font-size: .86rem; line-height: 1.55; color: #5c6759; }

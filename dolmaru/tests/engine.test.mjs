@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, fromPosition, play, pass, undo, groupAt, suggest, score, coordinate } from '../dist/engine.js';
+import { createGame, fromPosition, play, pass, undo, groupAt, suggest, score, coordinate, legalMoves } from '../dist/engine.js';
 
 function position(rows, turn = 1, komi = 7.5) {
   return fromPosition(rows.length, rows.join('').split('').map(Number), turn, komi);
@@ -57,7 +57,15 @@ test('superko checks older positions and passes are exempt', () => {
   const repeated = next(fresh, 1).history.at(-1);
   const state = { ...fresh, history: [repeated, ...fresh.history] };
   assert.equal(play(state, 1).ok, false);
+  assert.ok(!legalMoves(state).includes(1));
   assert.equal(pass(state).ok, true);
+});
+
+test('the prediction mask matches playable intersections after a capture and at game end', () => {
+  const ko = next(position(['00000', '00120', '01202', '00120', '00000']), 13);
+  const expected = ko.board.map((_, index) => index).filter(index => play(ko, index).ok);
+  assert.deepEqual(legalMoves(ko), expected);
+  assert.deepEqual(legalMoves(next(next(ko, null), null)), []);
 });
 
 test('a placement resets passes, completed games reject moves, undo reopens the right turn', () => {

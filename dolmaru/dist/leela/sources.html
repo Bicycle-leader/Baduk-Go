@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>릴라 제로 소스와 라이선스 · 돌마루</title>
+<style>
+  :root { color-scheme: light dark; font: 1rem/1.7 system-ui, sans-serif; }
+  body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; }
+  h1,h2 { line-height: 1.3; }
+  a { text-underline-offset: .16em; }
+  code { overflow-wrap: anywhere; }
+</style>
+<main>
+  <a href="../">돌마루로 돌아가기</a>
+  <h1>릴라 제로 소스와 라이선스</h1>
+  <p>돌마루 19줄 대국은 Leela Zero 0.9의 브라우저 포트를 실행합니다. 엔진은 기보를 재생하고 후보수를 16회 탐색합니다. 후보의 비율은 각 수를 방문한 횟수에서 계산합니다.</p>
+  <h2>Leela Zero</h2>
+  <p>엔진 저작권은 Gian-Carlo Pascutto 및 Leela Zero 기여자에게 있습니다. 브라우저 포트는 NTT123이 배포했습니다. 배포한 <code>leelaz.wasm</code>과 <code>leelaz.js</code>는 다음 커밋의 원본 파일입니다. 소스 및 예외가 적용되는 라이브러리의 고지는 소스 압축 파일에 있습니다.</p>
+  <ul>
+    <li><a href="https://github.com/NTT123/leela-zero/archive/7416ee625c01c6cc80db680487daf21de0179baa.zip">엔진의 해당 버전 전체 소스 다운로드</a></li>
+    <li><a href="https://github.com/NTT123/leela-zero/tree/7416ee625c01c6cc80db680487daf21de0179baa/src">빌드 파일과 C++ 소스</a></li>
+    <li><a href="COPYING">엔진 라이선스 · GNU GPL v3 이상</a></li>
+  </ul>
+  <h2>학습 가중치</h2>
+  <p>19줄 신경망은 자기대국으로 학습된 초기 공개 네트워크입니다. 잔차 블록 6개, 채널 128개를 사용합니다. 네트워크 식별자는 <code>53f4cc79987649d1126ff55aa4c63f6013f29d13164c247b669e676ce8c4838c</code>입니다. 이 웹앱은 아카이브에 보관된 변환 가중치를 TensorFlow.js로 실행합니다.</p>
+  <ul>
+    <li><a href="https://zero.sjeng.org/">Leela Zero 프로젝트의 학습 및 네트워크 기록</a></li>
+    <li><a href="https://zero.sjeng.org/networks/53f4cc79987649d1126ff55aa4c63f6013f29d13164c247b669e676ce8c4838c.gz">학습 가중치 원본 다운로드</a></li>
+    <li><a href="https://github.com/NTT123/leela-zero/tree/d418291064ed284561c62e75c5f24e0c49e4d437/docs">아카이브의 가중치와 모델 구조</a></li>
+    <li><a href="https://github.com/NTT123/leela-zero/blob/d418291064ed284561c62e75c5f24e0c49e4d437/src/genModel.py">가중치 변환 소스</a></li>
+  </ul>
+  <h2>TensorFlow.js</h2>
+  <p>정책망과 가치망의 계산에는 Google과 TensorFlow.js 기여자의 TensorFlow.js 4.22.0 및 WASM 백엔드를 사용합니다. WASM 백엔드에는 XNNPACK 커널이 포함돼 있습니다.</p>
+  <ul>
+    <li><a href="https://github.com/tensorflow/tfjs/tree/5f8c90682cb59baff9b948028371dbbc85119243/tfjs-backend-wasm">WASM 백엔드 소스</a></li>
+    <li><a href="../ml/vendor/LICENSE-Apache-2.0.txt">TensorFlow.js 라이선스 · Apache 2.0</a></li>
+    <li><a href="THIRD-PARTY-NOTICES.txt">XNNPACK 등 포함 라이브러리의 저작권과 라이선스</a></li>
+  </ul>
+</main>
+</html>

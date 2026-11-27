@@ -4,6 +4,12 @@
   "type": "module",
   "scripts": {
     "start": "node serve.mjs",
-    "test": "node --test dolmaru/tests/*.test.mjs"
+    "test": "node --test dolmaru/tests/*.test.mjs",
+    "ml:vendor": "node dolmaru/scripts/vendor-tf.mjs",
+    "ml:train": "node dolmaru/scripts/train-starter.mjs"
+  },
+  "dependencies": {
+    "@tensorflow/tfjs": "4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "4.22.0"
   }
 }

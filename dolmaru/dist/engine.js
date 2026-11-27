@@ -108,6 +108,17 @@ export function play(state, index) {
   return { ok: true, state: advance(state, index, move.board, move.key, move.captured) };
 }
 
+export function legalMoves(state) {
+  if (state.finished) return [];
+  const groups = groupsOnBoard(state.board, state.size);
+  const past = new Set(state.history);
+  const legal = [];
+  for (let point = 0; point < state.board.length; point++) {
+    if (!state.board[point] && tryPlacement(state, point, groups, past).ok) legal.push(point);
+  }
+  return legal;
+}
+
 export function pass(state) {
   if (state.finished) return { ok: false, reason: '대국이 끝났어요.' };
   return { ok: true, state: advance(state, null, state.board, state.board.join(''), 0) };
