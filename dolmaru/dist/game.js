@@ -323,19 +323,20 @@ export function renderGame(container, { onBack } = {}) {
     main.className = 'dm-game-main';
     main.innerHTML = `
       <header class="dm-game-head">
-        <div><h1>AI 대국</h1><p>${isChat ? 'ChatGPT와 대국 내용을 주고받으며 한 수씩 두세요.' : '돌마루 AI와 한 수씩 두며 바둑의 감각을 익혀 보세요.'}</p></div>
-        <button type="button" data-key="settings" class="dm-game-secondary">${icon('settings')}대국 설정</button>
-      </header>
-      <div class="dm-game-layout">
-        <div class="dm-game-left">
-          <section class="dm-game-panel dm-game-arena" aria-label="대국 바둑판">
-            <div class="dm-arena-head"><div class="dm-arena-title">${icon('board')}<strong>${state.size}줄 대국</strong></div><span class="dm-phase ${isThinking ? 'thinking' : ''}"><span></span>${phase}</span></div>
-            <div class="dm-board-slot"></div>
-            <div class="dm-board-caption"><span>${shown.moves.length}수${last ? ` · ${colorName(last.color)} ${last.index == null ? '한 수 쉼' : coordinate(last.index, state.size)}` : ' · 흑 선공'}</span><span>면적 계가 · 덤 ${state.komi}집</span></div>
-          </section>
-          <div class="dm-game-actions"></div>
-          <p class="dm-notice" role="status" aria-live="polite"></p>
+        <div class="dm-game-nav">
+          <a class="dm-game-home" href="#/home"><img src="./favicon.svg" width="26" height="26" alt="">학습 홈</a>
+          <button type="button" data-key="settings" class="dm-game-secondary">${icon('settings')}대국 설정</button>
         </div>
+        <div class="dm-match-title">
+          <h1>${isChat ? 'ChatGPT 대국' : 'AI 대국'}</h1><span class="dm-board-size">${state.size}줄</span>
+          <span class="dm-phase ${isThinking ? 'thinking' : ''}"><span></span>${phase}</span>
+        </div>
+      </header>
+      <section class="dm-game-arena" aria-label="대국 바둑판"><div class="dm-board-slot"></div></section>
+      <div class="dm-game-console">
+        <div class="dm-board-caption"><span>${shown.moves.length}수${last ? ` · ${colorName(last.color)} ${last.index == null ? '한 수 쉼' : coordinate(last.index, state.size)}` : ' · 흑 선공'}</span><span>면적 계가 · 덤 ${state.komi}집</span></div>
+        <div class="dm-game-actions"></div>
+        <p class="dm-notice" role="status" aria-live="polite"></p>
         <aside class="dm-game-aside">
           <section class="dm-game-panel dm-player-panel"><h2>대국 정보</h2><div class="dm-players"></div></section>
           <section class="dm-game-panel dm-advice"><h2>${icon('book')}<span>${state.finished ? '계가 안내' : '한 수 코치'}</span></h2><p></p></section>
