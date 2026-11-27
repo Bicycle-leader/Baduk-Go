@@ -52,3 +52,17 @@ test('bundled demonstrations match the claimed training sample count', () => {
   assert.equal(data.games, starter.info.games);
   assert.equal(data.samples.length, starter.info.samples);
 });
+
+test('training uses actual moves from confirmed scores, including games that ended without passes', () => {
+  const records = [
+    { size: 9, moves: [0, 10], endReason: 'manual' },
+    { size: 9, moves: [1, 11, 21], endReason: 'settled' },
+    { size: 9, moves: [2], endReason: 'playing' },
+    { size: 9, moves: [3, 3], endReason: 'manual' },
+    { size: 9, moves: [], endReason: 'manual' },
+  ];
+  const { games, samples } = prepareExamples(records);
+  assert.equal(games, 2);
+  assert.equal(samples.length, 5);
+  assert.ok(samples.every(sample => sample.features[0][3] === 0));
+});

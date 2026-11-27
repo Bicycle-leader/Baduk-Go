@@ -185,6 +185,54 @@ export function score(state, dead = []) {
   };
 }
 
+// Benson's full set of chains is already a fixed point if each chain has
+// two different regions vital to it. A region is vital when every point
+// is a liberty of that chain. If even one chain fails, leave life and death
+// to the players instead of trying to adjudicate it.
+function closedLivingPosition(state) {
+  const { board, size } = state;
+  const regions = emptyRegions(board, size);
+  if (!regions.length || regions.some(region => !region.owner)) return null;
+  const groups = groupsOnBoard(board, size);
+  const adjacent = neighbors(size);
+  const eyes = new Map();
+  let invasionPossible = false;
+  for (const {points} of regions) {
+    let vitalTo = null;
+    let interiorPoints = 0;
+    for (const point of points) {
+      const atPoint = new Set(adjacent[point].map(next => groups[next]).filter(Boolean));
+      if (!atPoint.size) interiorPoints++;
+      if (vitalTo === null) vitalTo = atPoint;
+      else for (const chain of vitalTo) if (!atPoint.has(chain)) vitalTo.delete(chain);
+    }
+    for (const chain of vitalTo) eyes.set(chain, (eyes.get(chain) || 0) + 1);
+    // An invading group cannot make an eye next to an unconditionally living
+    // enemy stone. With at most one interior point it cannot make two eyes.
+    if (interiorPoints > 1) invasionPossible = true;
+  }
+  const chains = new Set(groups.filter(Boolean));
+  for (const chain of chains) if ((eyes.get(chain) || 0) < 2) return null;
+  return { invasionPossible };
+}
+
+export function isSettledPosition(state) {
+  if (state.finished) return false;
+  const closed = closedLivingPosition(state);
+  return closed !== null && !closed.invasionPossible;
+}
+
+export function shouldAcceptEndgamePass(state) {
+  if (state.finished || state.passes !== 1) return false;
+  const closed = closedLivingPosition(state);
+  if (!closed) return false;
+  if (!closed.invasionPossible) return true;
+  // An offered pass locks in the area result if accepted. With no disputed
+  // borders or dead stones a player already winning need not try an invasion.
+  const { winner } = score(state);
+  return winner === 0 || winner === state.turn;
+}
+
 function distanceFromColor(board, size, color) {
   const distance = Array(board.length).fill(size * 2);
   const queue = [];
@@ -280,6 +328,9 @@ function candidates(state, randomness) {
 
 export function suggest(state, difficulty = 'medium') {
   if (state.finished) return { index: null, reason: '두 번 연속 한 수 쉼으로 대국이 끝났어요.' };
+  if (isSettledPosition(state) || shouldAcceptEndgamePass(state)) {
+    return { index: null, reason: '양쪽 돌의 생사와 집의 경계가 정해져 한 수 쉬어도 됩니다.' };
+  }
   const variation = difficulty === 'easy' ? 12 : difficulty === 'hard' ? 0.45 : 2;
   let choices = candidates(state, variation);
   const passing = { index: null, reason: '한 수 쉬고 양쪽 돌의 생사와 집을 확인해 보세요.' };

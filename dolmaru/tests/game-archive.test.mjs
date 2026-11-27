@@ -28,6 +28,11 @@ test('completed games keep training moves, deduplicate on reload and survive una
     assert.equal(records.length, ARCHIVE_LIMIT);
     assert.equal(records[0].id, 'game-0');
     assert.equal(records.at(-1).id, 'game-' + (ARCHIVE_LIMIT - 1));
+    const manual = { id: 'manual', state: play(createGame(), 40).state, finalized: true, endReason: 'manual' };
+    archiveGame(manual, 1);
+    archiveGame(manual, 2);
+    const corrected = trainingRecords().filter(record => record.id === 'manual');
+    assert.deepEqual(corrected, [{ id: 'manual', size: 9, komi: 7.5, moves: [40], winner: 2, endReason: 'manual' }]);
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original);
     else delete globalThis.localStorage;

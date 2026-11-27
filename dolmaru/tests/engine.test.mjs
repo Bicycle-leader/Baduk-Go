@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, fromPosition, play, pass, undo, groupAt, suggest, score, coordinate, legalMoves } from '../dist/engine.js';
+import { createGame, fromPosition, play, pass, undo, groupAt, suggest, score, coordinate, legalMoves, isSettledPosition, shouldAcceptEndgamePass } from '../dist/engine.js';
 
 function position(rows, turn = 1, komi = 7.5) {
   return fromPosition(rows.length, rows.join('').split('').map(Number), turn, komi);
@@ -116,5 +116,57 @@ test('opponent sees a capture, and passes after a quiet opposing pass', () => {
   for (const level of ['easy', 'medium', 'hard']) {
     assert.equal(suggest(before, level).index, 4);
     assert.equal(suggest(next(createGame(9), null), level).index, null);
+  }
+});
+
+function closedPosition(size, turn = 1) {
+  const boundary = Math.ceil(size / 2);
+  const board = Array.from({length: size * size}, (_, i) => i % size < boundary ? 1 : 2);
+  for (const x of [1, size - 2]) {
+    for (const y of [1, size - 2]) board[y * size + x] = 0;
+  }
+  return fromPosition(size, board, turn);
+}
+
+test('all board sizes recognize independently live chains and leave the actual moves intact', () => {
+  for (const size of [9, 13, 19]) {
+    const state = closedPosition(size);
+    assert.equal(isSettledPosition(state), true);
+    assert.equal(suggest(state, 'easy').index, null);
+    assert.equal(shouldAcceptEndgamePass(next(state, null)), true);
+    assert.equal(isSettledPosition(next(next(state, null), null)), false);
+    assert.deepEqual(state.moves, []);
+  }
+});
+
+test('open territory, shared dame, and a chain without two independent eyes remain playable', () => {
+  for (const state of [createGame(9), next(createGame(19), 60)]) {
+    assert.equal(isSettledPosition(state), false);
+    assert.equal(shouldAcceptEndgamePass(next(state, null)), false);
+  }
+  const split = closedPosition(9);
+  const openBorder = { point: 4 * 9 + 4, color: 0 };
+  const filledBlackEye = { point: 9 + 1, color: 1 };
+  for (const {point, color} of [openBorder, filledBlackEye]) {
+    const board = split.board.slice();
+    board[point] = color;
+    const open = fromPosition(9, board);
+    assert.equal(isSettledPosition(open), false);
+    assert.equal(shouldAcceptEndgamePass(next(open, null)), false);
+  }
+});
+
+test('larger enclosed regions may still admit invasion, and an offered winning pass is a separate decision', () => {
+  const size = 13;
+  const board = closedPosition(size).board.slice();
+  for (let y = 4; y <= 8; y++) {
+    for (let x = 1; x <= 5; x++) board[y * size + x] = 0;
+  }
+  for (const turn of [1, 2]) {
+    const state = fromPosition(size, board, turn);
+    assert.equal(score(state).winner, 1);
+    assert.equal(isSettledPosition(state), false);
+    assert.equal(shouldAcceptEndgamePass(state), false);
+    assert.equal(shouldAcceptEndgamePass(next(state, null)), turn === 2);
   }
 });

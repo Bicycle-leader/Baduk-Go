@@ -1,4 +1,4 @@
-import { createGame, play, pass, undo, suggest, score, coordinate, groupAt } from './engine.js';
+import { createGame, play, pass, undo, suggest, score, coordinate, groupAt, isSettledPosition, shouldAcceptEndgamePass } from './engine.js';
 import { renderChatTurn } from './chat-turn.js';
 import { archiveGame } from './game-archive.js';
 import { createLearningPanel } from './learning-panel.js';
@@ -51,7 +51,7 @@ function flatStones(size, stones) {
   return result;
 }
 
-export function createBoard({ size = 9, stones = [], onPlay, lastMove, hint, label = '바둑판', disabled = false, markers = [], territory = [], dead = [], toPlay = 1 }) {
+export function createBoard({ size = 9, stones = [], onPlay, lastMove, hint, label = '바둑판', disabled = false, markers = [], territory = [], dead = [], toPlay = 1, markingDead = false }) {
   const id = `dm-board-${++boardCount}`;
   const live = typeof onPlay === 'function' && !disabled;
   const cells = flatStones(size, stones);
@@ -102,7 +102,7 @@ export function createBoard({ size = 9, stones = [], onPlay, lastMove, hint, lab
     const row = svgNode('g', live ? { role: 'row', 'aria-rowindex': y + 1 } : {});
     for (let x = 0; x < size; x++) {
       const idx = y * size + x, stone = cells[idx];
-      const cell = svgNode('g', { transform: `translate(${pos(x)} ${pos(y)})`, class: 'dm-goban-cell', ...(live ? { role: 'gridcell', 'aria-label': `${COLS[x]}${size - y}, ${['빈 점', '흑돌', '백돌'][stone]}`, tabindex: idx === focusStart ? 0 : -1, 'aria-colindex': x + 1, 'data-idx': idx } : {}) });
+      const cell = svgNode('g', { transform: `translate(${pos(x)} ${pos(y)})`, class: 'dm-goban-cell', ...(live ? { role: 'gridcell', 'aria-label': `${COLS[x]}${size - y}, ${['빈 점', '흑돌', '백돌'][stone]}${deadSet.has(idx) ? ', 사석' : ''}`, tabindex: idx === focusStart ? 0 : -1, 'aria-colindex': x + 1, 'data-idx': idx } : {}) });
       if (stone) {
         const stoneLayer = svgNode('g', { opacity: deadSet.has(idx) ? '.42' : '1' });
         stoneLayer.append(svgNode('ellipse', { cx: '.7', cy: '2.1', rx: '14.2', ry: '14.4', fill: '#4a3927', opacity: '.23' }), svgNode('circle', { r: '14.35', fill: `url(#${id}-${stone === 1 ? 'black' : 'white'})`, stroke: stone === 1 ? '#20231d' : '#b6b0a2', 'stroke-width': '.5' }));
@@ -117,7 +117,7 @@ export function createBoard({ size = 9, stones = [], onPlay, lastMove, hint, lab
         cell.append(svgNode('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: stone === 1 || marker.predicted ? '#fff' : '#254e3e', 'font-size': '14', 'font-family': 'system-ui,sans-serif', 'font-weight': '700' }, marker.text));
       }
       if (live) {
-        if (!stone) cell.append(svgNode('circle', { r: '13.5', class: 'dm-goban-preview', fill: toPlay === 2 ? '#fffdf7' : '#29352e', 'pointer-events': 'none' }));
+        if (!stone && !markingDead) cell.append(svgNode('circle', { r: '13.5', class: 'dm-goban-preview', fill: toPlay === 2 ? '#fffdf7' : '#29352e', 'pointer-events': 'none' }));
         cell.append(svgNode('rect', { x: -15.4, y: -15.4, width: 30.8, height: 30.8, rx: '3.2', class: 'dm-goban-focus', 'pointer-events': 'none' }), svgNode('rect', { x: -16, y: -16, width: 32, height: 32, fill: 'transparent' }));
       }
       row.append(cell);
@@ -155,7 +155,7 @@ export function createBoard({ size = 9, stones = [], onPlay, lastMove, hint, lab
 }
 
 function newSession(size = 19, level = 'easy', human = 1, opponent = 'leela') {
-  return { state: createGame(size), level, human: opponent === 'chat' ? 1 : human, opponent, id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, dead: [], finalized: false };
+  return { state: createGame(size), level, human: opponent === 'chat' ? 1 : human, opponent, id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, dead: [], endReason: null, finalized: false };
 }
 
 function loadSession() {
@@ -170,9 +170,11 @@ function loadSession() {
       if (!result.ok) return newSession();
       state = result.state;
     }
-    const dead = state.finished && Array.isArray(record.dead) ? record.dead.filter(idx => Number.isInteger(idx) && state.board[idx]) : [];
+    const endReason = state.finished ? 'passes' : record.endReason === 'manual' ? 'manual'
+      : record.endReason === 'settled' && record.finalized === true ? 'settled' : null;
+    const dead = endReason && Array.isArray(record.dead) ? record.dead.filter(idx => Number.isInteger(idx) && state.board[idx]) : [];
     const opponent = Object.hasOwn(OPPONENTS, record.opponent) && (record.opponent !== 'leela' || state.size === 19) ? record.opponent : 'local';
-    return { state, level: record.level, human: opponent === 'chat' ? 1 : record.human, opponent, id: record.id, dead, finalized: state.finished && record.finalized === true };
+    return { state, level: record.level, human: opponent === 'chat' ? 1 : record.human, opponent, id: record.id, dead, endReason, finalized: Boolean(endReason) && record.finalized === true };
   } catch { return newSession(); }
 }
 
@@ -182,9 +184,9 @@ function completedRecords() {
 }
 
 function saveSession(session) {
-  const { state, level, human, opponent, id, dead, finalized } = session;
+  const { state, level, human, opponent, id, dead, endReason, finalized } = session;
   try {
-    localStorage.setItem(GAME_KEY, JSON.stringify({ size: state.size, moves: state.moves.map(move => move.index), level, human, opponent, id, dead, finalized }));
+    localStorage.setItem(GAME_KEY, JSON.stringify({ size: state.size, moves: state.moves.map(move => move.index), level, human, opponent, id, dead, endReason, finalized }));
     if (finalized) {
       const records = completedRecords();
       if (!records.includes(id)) records.push(id);
@@ -268,6 +270,8 @@ export function renderGame(container, { onBack } = {}) {
   let session = loadSession();
   let studyRank = getStudyRank();
   let aiTimer = null, hint = null, reviewPly = null, boardFocus = null, disposed = false;
+  // Edits to a completed score stay separate from the recorded result until confirmed.
+  let draftDead = null;
   let search = null, hintSearch = null, engineError = false, engineStatus = '';
   let notice = '', stored = true, coach = '', ruleError = '';
   let lastReviewed = null, comparison = null, speechEvent = 0;
@@ -277,9 +281,61 @@ export function renderGame(container, { onBack } = {}) {
   let settingsDialog = null;
   const voice = createVoiceCoach();
   const learning = createLearningPanel(() => { stopHint(); hint = null; draw(); });
-  if (session.finalized) archiveGame(session, score(session.state, session.dead).winner);
 
   function persist() { stored = saveSession(session); }
+
+  function saveResult() {
+    const archived = archiveGame(session, score(session.state, session.dead).winner);
+    persist();
+    if (!archived) notice = '기기 저장 공간을 사용할 수 없어 이 창에 학습용 기보를 보관합니다.';
+  }
+
+  function checkAutomaticEnd() {
+    if (session.finalized || session.endReason === 'manual') return false;
+    const state = session.state;
+    const reason = state.finished ? 'passes' : isSettledPosition(state) ? 'settled' : null;
+    if (!reason) return false;
+    clearFeedback();
+    session.endReason = reason;
+    session.finalized = true;
+    hint = null; notice = ''; coach = '';
+    saveResult();
+    return true;
+  }
+
+  function recordMove(next) {
+    session.state = next;
+    if (!checkAutomaticEnd()) persist();
+  }
+
+  function openScore() {
+    stopAi();
+    clearFeedback();
+    hint = null; coach = ''; notice = ''; reviewPly = null;
+    if (session.finalized) draftDead = session.dead.slice();
+    else { session.endReason = 'manual'; persist(); }
+    draw();
+    root.querySelector('.dm-final-result')?.focus();
+  }
+
+  function cancelScore() {
+    if (session.finalized) draftDead = null;
+    else { session.endReason = null; session.dead = []; persist(); }
+    notice = '';
+    draw();
+    root.querySelector(session.finalized ? '[data-key="adjust-score"]' : '[data-key="end-game"]')?.focus({ preventScroll: true });
+    aiTurn();
+  }
+
+  function confirmScore() {
+    if (draftDead) session.dead = draftDead;
+    draftDead = null;
+    session.finalized = true;
+    notice = '';
+    saveResult();
+    draw();
+    root.querySelector('.dm-final-result')?.focus({ preventScroll: true });
+  }
 
   // Replay from the original position, including superko history, on reload and review.
   // The move object remains the same while the asynchronous opponent adds its reply.
@@ -323,7 +379,7 @@ export function renderGame(container, { onBack } = {}) {
 
   async function showHint() {
     const { state, opponent } = session;
-    if (state.finished || state.turn !== session.human || hintSearch) return;
+    if (session.endReason || state.turn !== session.human || hintSearch) return;
     ruleError = '';
     learning.clear();
     hint = null;
@@ -359,10 +415,10 @@ export function renderGame(container, { onBack } = {}) {
   }
 
   function aiTurn() {
-    if (session.opponent === 'chat' || aiTimer !== null || search || session.state.finished || session.state.turn === session.human || disposed) return;
+    if (session.opponent === 'chat' || aiTimer !== null || search || session.endReason || session.state.turn === session.human || disposed) return;
     aiTimer = setTimeout(async () => {
       aiTimer = null;
-      if (disposed || !root.isConnected || session.state.finished || session.state.turn === session.human) return;
+      if (disposed || !root.isConnected || session.endReason || session.state.turn === session.human) return;
       const state = session.state;
       const leela = session.opponent === 'leela';
       const controller = new AbortController();
@@ -375,7 +431,8 @@ export function renderGame(container, { onBack } = {}) {
       }
       try {
         let choice;
-        if (leela) {
+        if (shouldAcceptEndgamePass(state)) choice = { index: null, reason: '집의 경계가 닫혀 계가를 받아들였습니다.' };
+        else if (leela) {
           status('릴라 제로 엔진을 준비하고 있습니다…');
           const { analyzeLeela } = await import('./leela/client.js');
           if (controller.signal.aborted) return;
@@ -388,9 +445,8 @@ export function renderGame(container, { onBack } = {}) {
         const played = `${colorName(state.turn)} ${move}`;
         if (leela) coach = choice.index === null ? '릴라 제로가 한 수 쉬었습니다.' : `릴라 제로의 응수는 ${played}입니다.`;
         else coach = choice.index === null ? 'AI가 한 수 쉬었습니다. 둘 곳이 남았으면 계속 두고, 끝났다고 판단하면 한 수 쉬기를 선택하세요.' : `${played} · ${choice.reason}`;
-        session.state = result.state;
         notice = '';
-        persist();
+        recordMove(result.state);
       } catch (error) {
         if (controller.signal.aborted || disposed || session.state !== state) return;
         engineError = true;
@@ -407,16 +463,17 @@ export function renderGame(container, { onBack } = {}) {
 
   function humanMove(idx) {
     const state = session.state;
-    if (session.finalized) return;
-    if (state.finished && idx !== null) {
+    if (session.endReason) {
+      if ((session.finalized && draftDead === null) || idx === null) return;
       if (!state.board[idx]) { notice = '사석으로 표시할 돌을 선택하세요.'; draw(); return; }
       const chain = groupAt(state.board, state.size, idx).stones;
-      const dead = new Set(session.dead);
+      const dead = new Set(draftDead ?? session.dead);
       const removing = dead.has(idx);
       chain.forEach(point => removing ? dead.delete(point) : dead.add(point));
-      session.dead = [...dead];
+      if (draftDead !== null) draftDead = [...dead];
+      else { session.dead = [...dead]; persist(); }
       notice = removing ? '선택한 돌을 다시 살렸습니다.' : '선택한 돌을 사석으로 표시했습니다.';
-      persist(); draw(); return;
+      draw(); return;
     }
     if (state.finished || state.turn !== session.human) return;
     const result = idx === null ? pass(state) : play(state, idx);
@@ -432,9 +489,9 @@ export function renderGame(container, { onBack } = {}) {
     clearFeedback();
     stopHint();
     hint = null; notice = ''; coach = '';
-    session.state = result.state;
-    persist(); draw();
-    if (lastReviewed?.feedback) readFeedback(lastReviewed.feedback.title + '. ' + lastReviewed.feedback.message);
+    recordMove(result.state);
+    draw();
+    if (!session.endReason && lastReviewed?.feedback) readFeedback(lastReviewed.feedback.title + '. ' + lastReviewed.feedback.message);
     aiTurn();
   }
 
@@ -442,10 +499,8 @@ export function renderGame(container, { onBack } = {}) {
     clearFeedback();
     stopAi();
     const state = session.state;
-    let count = state.turn === session.human ? 2 : 1;
-    if (state.finished) count = state.moves.at(-1)?.color === session.human ? 1 : 2;
+    const count = state.turn === session.human ? 2 : 1;
     session.state = undo(state, Math.min(state.moves.length, count));
-    session.dead = []; session.finalized = false;
     hint = null; reviewPly = null; notice = '직전 내 차례로 돌아왔습니다.'; coach = '';
     persist(); draw(); aiTurn();
   }
@@ -512,6 +567,7 @@ export function renderGame(container, { onBack } = {}) {
       clearFeedback();
       stopAi();
       session = newSession(Number(values.get('size')), values.get('level') || 'easy', Number(values.get('human')) || 1, values.get('opponent'));
+      draftDead = null;
       hint = null; reviewPly = null; boardFocus = null; notice = ''; coach = '';
       dialog.close(); persist(); draw(); aiTurn();
     };
@@ -522,22 +578,29 @@ export function renderGame(container, { onBack } = {}) {
     const { state, human, level, finalized, opponent } = session;
     const isChat = opponent === 'chat';
     const isLeela = opponent === 'leela';
-    const isScoring = state.finished && !finalized;
-    const isThinking = !state.finished && state.turn !== human;
+    const ended = Boolean(session.endReason);
+    const isScoring = ended && (!finalized || draftDead !== null);
+    const isThinking = !ended && state.turn !== human;
+    const reviewing = finalized && reviewPly !== null && reviewPly < state.moves.length;
     const shown = reviewPly == null ? state : undo(state, state.moves.length - reviewPly);
     const shownHint = reviewPly === null ? hint : null;
     const lesson = rankCourse.find(entry => entry.rank === studyRank);
     const guidance = describeRankPosition(shown, human, studyRank, shownHint);
-    const reviewed = reviewLastMove(shown);
+    const reviewed = !ended || reviewing ? reviewLastMove(shown) : null;
     const observed = reviewed ? shown.moves[reviewed.ply] : null;
-    const predictionStatus = shown.finished
+    const predictionStatus = ended && !reviewing
       ? finalized ? '복기할 수순을 선택하면 그때의 다음 수를 예측할 수 있습니다.' : '계가를 확정하면 기보를 복기하며 예측할 수 있습니다.'
       : isThinking ? '내 차례에 다음 수를 예측할 수 있습니다.' : '';
     const markers = learning.setPosition(shown, state, predictionStatus);
     const last = shown.moves.at(-1);
-    const scored = state.finished ? score(state, session.dead) : null;
+    const dead = draftDead ?? session.dead;
+    const scored = ended ? score(state, dead) : null;
     const resultText = scored?.winner ? `${colorName(scored.winner)} ${scored.margin}집 승` : '무승부';
-    const phase = finalized ? '대국 종료' : isScoring ? '계가 중' : isThinking ? (engineError ? '응수 대기' : isChat ? 'ChatGPT의 차례' : 'AI의 차례') : '나의 차례';
+    const phase = isScoring ? '계가 중' : finalized ? '대국 종료 · ' + resultText : isThinking ? (engineError ? '응수 대기' : isChat ? 'ChatGPT의 차례' : 'AI의 차례') : '나의 차례';
+    const endText = isScoring ? '판에서 죽은 돌을 눌러 사석을 표시하세요. 다시 누르면 살아 있는 돌로 되돌립니다.'
+      : session.endReason === 'passes' ? '흑과 백이 연속으로 한 수씩 쉬어 자동으로 대국을 마쳤습니다.'
+      : session.endReason === 'settled' ? '양쪽이 더 얻을 곳이 없어 자동으로 대국을 마쳤습니다.'
+      : '계가를 확정해 대국을 마쳤습니다.';
     const prev = root.contains(document.activeElement) ? document.activeElement : null;
     const key = prev?.dataset.key;
     if (prev?.dataset.idx !== undefined) boardFocus = Number(prev.dataset.idx);
@@ -548,6 +611,7 @@ export function renderGame(container, { onBack } = {}) {
       <header class="dm-game-head">
         <div class="dm-game-nav">
           <a class="dm-game-home" href="#/home"><img src="./favicon.svg" width="26" height="26" alt="">학습 홈</a>
+          ${ended ? '' : `<button type="button" data-key="end-game" class="dm-game-secondary">${icon('trophy')}대국 끝내기</button>`}
           <button type="button" data-key="settings" class="dm-game-secondary">${icon('settings')}대국 설정</button>
         </div>
         <div class="dm-match-title">
@@ -581,6 +645,8 @@ export function renderGame(container, { onBack } = {}) {
       </div>`;
     const previousMain = root.querySelector('.dm-game-main');
     if (previousMain) previousMain.replaceWith(main); else root.prepend(main);
+    const endButton = main.querySelector('[data-key="end-game"]');
+    if (endButton) endButton.onclick = openScore;
     const rulePanel = main.querySelector('[data-rule-error]');
     rulePanel.hidden = !ruleError;
     rulePanel.querySelector('p').textContent = ruleError;
@@ -603,7 +669,8 @@ export function renderGame(container, { onBack } = {}) {
     }
     comparison?.setObserved(observed);
     main.querySelector('.dm-game-voice').append(voice.element);
-    const spoken = ruleError ? '착수할 수 없습니다. ' + ruleError
+    const spoken = ended && !reviewing ? (isScoring ? '예상 결과. ' : '대국 종료. ') + resultText + '. ' + endText
+      : ruleError ? '착수할 수 없습니다. ' + ruleError
       : shownHint ? guidance.title + '. ' + guidance.text
       : reviewed ? reviewed.feedback.title + '. ' + reviewed.feedback.message
       : guidance.title + '. ' + guidance.text;
@@ -622,26 +689,25 @@ export function renderGame(container, { onBack } = {}) {
     main.querySelector('.dm-coach-position strong').textContent = guidance.title;
     main.querySelector('.dm-coach-position p').textContent = guidance.text;
     const point = idx => idx == null ? null : { x: idx % state.size, y: Math.floor(idx / state.size) };
-    const showScore = state.finished && (reviewPly == null || reviewPly === state.moves.length);
+    const showScore = ended && !reviewing;
     main.querySelector('.dm-board-slot').append(createBoard({
-      size: state.size, stones: shown.board, disabled: finalized || isThinking,
+      size: state.size, stones: shown.board, disabled: (finalized && !isScoring) || isThinking,
       onPlay: (x, y) => humanMove(y * state.size + x), label: `${state.size}줄 대국 바둑판`,
       toPlay: human, lastMove: point(last?.index), hint: point(shownHint?.index),
       markers,
-      dead: showScore ? session.dead : [], territory: showScore ? scored.territory : [],
+      dead: showScore ? dead : [], territory: showScore ? scored.territory : [], markingDead: isScoring,
     }));
     main.querySelector('.dm-rank-coach').after(learning.element);
     main.querySelector('.dm-engine-status').textContent = engineStatus;
     if (isChat && isThinking) {
       let readingReplyError = false;
       const chatTurn = renderChatTurn(state, idx => {
-        if (disposed || session.state !== state || state.turn !== 2) return '현재 대국의 백 차례를 확인해 주세요.';
+        if (disposed || session.endReason || session.state !== state || state.turn !== 2) return '현재 대국의 백 차례를 확인해 주세요.';
         const reply = idx === null ? pass(state) : play(state, idx);
         if (!reply.ok) return reply.reason;
         if (readingReplyError) voice.stop();
-        session.state = reply.state;
         hint = null; coach = ''; notice = idx === null ? 'ChatGPT가 한 수 쉬었습니다.' : `ChatGPT가 ${coordinate(idx, state.size)}에 두었습니다.`;
-        persist(); draw(); return null;
+        recordMove(reply.state); draw(); return null;
       });
       chatTurn.addEventListener('submit', () => {
         if (!chatTurn.querySelector('textarea[aria-invalid="true"]')) return;
@@ -664,7 +730,7 @@ export function renderGame(container, { onBack } = {}) {
       </div>`;
     }).join('');
     const advice = main.querySelector('.dm-engine-note');
-    if (finalized && shown.finished) {
+    if (finalized && !isScoring && !reviewing) {
       advice.textContent = `흑 ${scored.black}집, 백 ${scored.white}집입니다. 백 점수에 덤 ${state.komi}집을 포함했습니다.`;
     } else if (isScoring) {
       advice.textContent = '죽은 돌을 눌러 한 덩어리씩 표시하세요. 살아 있는 돌과 둘러싼 빈 점을 합산합니다. 결과가 맞으면 계가를 확정하세요.';
@@ -686,25 +752,27 @@ export function renderGame(container, { onBack } = {}) {
       button.innerHTML = `${picture ? icon(picture) : ''}${text}`;
       button.onclick = handler; actions.append(button);
     };
-    if (finalized) {
-      const result = document.createElement('div'); result.className = 'dm-final-result';
-      result.innerHTML = `<strong>${icon('trophy')}${resultText}</strong><span>흑 ${scored.black}집 · 백 ${scored.white}집</span>`; actions.append(result);
+    if (ended) {
+      const result = document.createElement('div');
+      result.className = 'dm-final-result';
+      result.tabIndex = -1;
+      result.setAttribute('role', 'status');
+      result.setAttribute('aria-atomic', 'true');
+      result.innerHTML = `<strong>${isScoring ? '예상 결과 · ' : icon('trophy')}${resultText}</strong><span>흑 ${scored.black}집 · 백 ${scored.white}집</span><p>${endText}</p>`;
+      actions.append(result);
+    }
+    if (isScoring) {
+      if (finalized) addBtn('cancel-score', '조정 취소', 'undo', cancelScore);
+      else addBtn('resume', '계속 두기', 'undo', cancelScore);
+      addBtn('finish', '결과 확정', 'trophy', confirmScore, false, true);
+    } else if (finalized) {
       const review = document.createElement('label'); review.className = 'dm-review';
       review.innerHTML = `<span>기보 복기 <b>${shown.moves.length} / ${state.moves.length}수</b></span><input type="range" data-key="review" min="0" max="${state.moves.length}" value="${shown.moves.length}" aria-label="복기 수순">`;
       review.querySelector('input').onchange = event => { clearFeedback(); reviewPly = Number(event.target.value); draw(); };
       actions.append(review);
+      addBtn('adjust-score', '사석 조정', 'board', openScore);
       if (onBack) addBtn('back', '학습 홈', '', onBack);
       addBtn('new', '새 대국', 'board', showSettings, false, true);
-    } else if (isScoring) {
-      const result = document.createElement('div'); result.className = 'dm-final-result';
-      result.innerHTML = `<strong>예상 결과 · ${resultText}</strong><span>흑 ${scored.black}집 · 백 ${scored.white}집</span>`; actions.append(result);
-      addBtn('undo', '대국 재개', 'undo', rewind);
-      addBtn('finish', '계가 확정', 'trophy', () => {
-        session.finalized = true;
-        const archived = archiveGame(session, scored.winner);
-        notice = archived ? '대국 결과를 확정하고 학습용 기보를 저장했습니다.' : '대국 결과를 확정했습니다. 이 창에서 기보로 학습할 수 있습니다.';
-        persist(); draw();
-      }, false, true);
     } else {
       const canUndo = state.moves.some(move => move.color === human);
       addBtn('undo', '무르기', 'undo', rewind, !canUndo);
@@ -719,6 +787,9 @@ export function renderGame(container, { onBack } = {}) {
       else if (boardFocus !== null && (prev || document.activeElement === document.body)) main.querySelector(`[data-idx="${boardFocus}"]`)?.focus({ preventScroll: true });
     }
   }
+  // Previous versions left two-pass games waiting for a separate confirmation.
+  if (session.finalized) saveResult();
+  else checkAutomaticEnd();
   draw(); aiTurn();
   return () => { disposed = true; stopAi(); clearFeedback(); voice.dispose(); learning.dispose(); if (settingsDialog?.open) settingsDialog.close(); };
 }

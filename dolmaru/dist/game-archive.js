@@ -17,8 +17,9 @@ export function trainingRecords() {
   return [...records.values()].slice(-ARCHIVE_LIMIT);
 }
 
-export function archiveGame({ id, state }, winner) {
+export function archiveGame({ id, state, endReason, finalized }, winner) {
   const record = { id, size: state.size, komi: state.komi, moves: state.moves.map(move => move.index), winner };
+  if (finalized && (endReason === 'manual' || endReason === 'settled')) record.endReason = endReason;
   memoryRecords.set(id, record);
   if (memoryRecords.size > ARCHIVE_LIMIT) memoryRecords.delete(memoryRecords.keys().next().value);
   try {

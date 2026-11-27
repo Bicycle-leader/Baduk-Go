@@ -157,7 +157,7 @@ function example(state, target, random) {
 }
 
 // Replay every move against the game rules before accepting any training rows.
-// Sample throughout each game, including the final pass, to bound mobile memory.
+// Sample throughout each game, including its last recorded move, to bound mobile memory.
 export function prepareExamples(records, seed = 413) {
   const random = randomSequence(seed);
   const samples = [], seen = new Set();
@@ -179,7 +179,8 @@ export function prepareExamples(records, seed = 413) {
       if (positions.has(ply)) selected.push({ state, index });
       state = next.state;
     }
-    if (!state.finished || !selected.length) continue;
+    const endedWithoutPasses = record.endReason === 'manual' || record.endReason === 'settled';
+    if (!selected.length || (!state.finished && !endedWithoutPasses)) continue;
     for (const { state: before, index } of selected) samples.push(example(before, index, random));
     games++; seen.add(key);
   }
