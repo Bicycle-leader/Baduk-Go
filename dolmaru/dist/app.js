@@ -1,6 +1,7 @@
 import { getDailyLesson, getLearningProgress, lessons, levels, renderLearn, renderResources, resources } from './learn.js';
 import { renderGame } from './game.js';
 import { getRankProgress, renderRankClass } from './rank-class.js';
+import { renderRankDirectory } from './rank-directory.js';
 import { getStudyRank, rankCourse } from './rank-course.js';
 
 const main = document.querySelector('#main');
@@ -107,7 +108,11 @@ function route() {
     const fromRank = origin === 'rank' && rankCourse.find(item => String(item.rank) === rankParam && item.lessonId === lessonId);
     dispose = renderLearn(main,{onBack,level,lessonId,fromRank:fromRank?.rank,onNavigate:({level,lessonId}) => { location.hash = ['/learn',level,lessonId].filter(Boolean).join('/'); }});
   } else if (page === 'rank') {
-    dispose = renderRankClass(main, level);
+    const unit = rankCourse.find(item => String(item.rank) === level);
+    if (unit) {
+      document.title = unit.rank + '급 ' + unit.title + ' · 돌마루 바둑 스튜디오';
+      dispose = renderRankClass(main, level);
+    } else dispose = renderRankDirectory(main);
   } else if (page === 'game') dispose = renderGame(main,{onBack});
   else if (page === 'resources') dispose = renderResources(main,{onBack});
   else if (page === 'progress') progressView();

@@ -2,6 +2,8 @@ import { rankCourse, getStudyRank, setStudyRank } from './rank-course.js';
 import { lessons } from './learn.js';
 import { createBoard } from './game.js';
 import { createVoiceCoach } from './voice-coach.js';
+import { coordinate } from './engine.js';
+import { rankExamples } from './rank-examples.js';
 
 const completedPrefix = 'dolmaru.rank.completed.v1.';
 const unsaved = new Set();
@@ -39,6 +41,22 @@ function completeRank(rank) {
 
 function rankLink(rank) { return '#/rank/' + rank; }
 
+function renderExampleBoard(figure, board, title) {
+  const { size, black, white, marks = [] } = board;
+  const positions = new Map(Array.from({ length: size * size }, (_, index) =>
+    [coordinate(index, size), { x: index % size, y: Math.floor(index / size) }]));
+  const stones = [black, white].flatMap((points, color) =>
+    points.map(point => ({ ...positions.get(point), color: color + 1 })));
+  const markers = marks.map((point, i) => ({ ...positions.get(point), text: String(i + 1), predicted: !white.includes(point) }));
+  const legend = marks.map((point, i) => (i + 1) + '번 ' + point).join(' · ');
+  figure.append(createBoard({ size, stones, markers, label: title + ' 예시도' }));
+  if (legend) {
+    const caption = document.createElement('figcaption');
+    caption.textContent = legend;
+    figure.append(caption);
+  }
+}
+
 export function renderRankClass(container, rankParam) {
   const selected = rankCourse.find(entry => String(entry.rank) === String(rankParam));
   const unit = selected || rankCourse.find(entry => entry.rank === getStudyRank()) || rankCourse[0];
@@ -48,7 +66,7 @@ export function renderRankClass(container, rankParam) {
   const section = document.createElement('section');
   section.className = 'wrap rk-class';
   section.innerHTML = `
-    <div class="page-crumb"><a href="#/home">학습 홈</a> / 급수별 교실</div>
+    <nav class="page-crumb" aria-label="현재 위치"><a href="#/home">학습 홈</a> / <a href="#/rank">급수별 교실</a> / ${rank}급</nav>
     <div class="rk-page-head">
       <h1>급수별 바둑 교실</h1>
       <label class="rk-picker">공부할 급수<select aria-label="공부할 급수"></select></label>
@@ -60,6 +78,12 @@ export function renderRankClass(container, rankParam) {
           <h2 id="rk-title"></h2><p class="rk-goal"></p>
         </header>
         <section class="rk-teaching"><h3>오늘 배울 내용</h3><p></p></section>
+        <section class="rk-example" aria-labelledby="rk-example-title">
+          <h3 id="rk-example-title">예시로 이해하기</h3>
+          <div class="rk-example-body"><figure class="rk-example-board" hidden></figure>
+            <div><p data-example-position></p><p data-example-explanation></p></div>
+          </div>
+        </section>
         <section class="rk-quiz" aria-labelledby="rk-question">
           <h3>상황 문제</h3><p id="rk-question"></p>
           <div class="rk-choices" role="group" aria-labelledby="rk-question"></div>
@@ -105,9 +129,17 @@ export function renderRankClass(container, rankParam) {
   find('#rk-title').textContent = unit.title;
   find('.rk-goal').textContent = unit.goal;
   find('.rk-teaching p').textContent = unit.teaching;
+  const example = rankExamples[rank];
+  find('[data-example-position]').textContent = example.position;
+  find('[data-example-explanation]').textContent = example.explanation;
+  if (example.board) {
+    const figure = find('.rk-example-board');
+    figure.hidden = false;
+    renderExampleBoard(figure, example.board, unit.title);
+  }
   find('#rk-question').textContent = unit.question;
   const voice = createVoiceCoach();
-  const introduction = rank + '급. ' + unit.title + '. ' + unit.teaching + ' ' + unit.question;
+  const introduction = [rank + '급.', unit.title + '.', unit.teaching, '예시입니다.', example.position, example.explanation, '상황 문제입니다.', unit.question].join(' ');
   voice.setText(introduction);
   find('.rk-quiz').append(voice.element);
   let answerNumber = 0;

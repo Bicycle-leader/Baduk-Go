@@ -19,6 +19,14 @@
 .rk-teaching { padding-bottom: 0; }
 .rk-teaching h3, .rk-quiz h3 { color: #345741; font-size: 1.1rem; letter-spacing: -.03em; }
 .rk-teaching p { margin-top: 8px; line-height: 1.85; white-space: pre-line; }
+.rk-example { margin: 20px clamp(20px, 3.4vw, 38px) 2px; padding: clamp(15px, 2vw, 23px); color: #314336; background: #f5f4eb; border-radius: 10px; }
+.rk-example h3 { margin: 0 0 12px; font-size: 1.06rem; }
+.rk-example-body:has(figure:not([hidden])) { display: grid; grid-template-columns: minmax(155px, .75fr) minmax(0, 1fr); align-items: center; gap: clamp(15px, 2vw, 24px); }
+.rk-example-board { width: 100%; max-width: 280px; margin: 0; }
+.rk-example-board figcaption { margin-top: 8px; text-align: center; font-size: .9rem; color: #46594a; }
+.rk-example p { line-height: 1.75; }
+.rk-example [data-example-position] { font-weight: 650; }
+.rk-example [data-example-explanation] { margin-top: 8px; }
 .rk-quiz { padding-top: 20px; }
 .rk-quiz h3 { border-top: 1px solid #e1e5da; padding-top: 20px; }
 .rk-quiz #rk-question { font-size: 1.12rem; margin-top: 8px; color: #2e3c31; line-height: 1.7; font-weight: 650; }
@@ -69,6 +77,8 @@
   .rk-progress { grid-column: 1 / -1; }
 }
 @media (max-width: 540px) {
+  .rk-example-body:has(figure:not([hidden])) { grid-template-columns: 1fr; }
+  .rk-example-board { justify-self: center; }
   .rk-page-head { display: grid; gap: 15px; margin-block: 13px 18px; }
   .rk-picker { width: 100%; }
   .rk-rail { grid-template-columns: 1fr; }

@@ -610,7 +610,10 @@ export function renderGame(container, { onBack } = {}) {
     main.innerHTML = `
       <header class="dm-game-head">
         <div class="dm-game-nav">
-          <a class="dm-game-home" href="#/home"><img src="./favicon.svg" width="26" height="26" alt="">학습 홈</a>
+          <nav class="dm-game-links" aria-label="학습 메뉴">
+            <a class="dm-game-home" href="#/home"><img src="./favicon.svg" width="26" height="26" alt="">학습 홈</a>
+            <a class="dm-game-home" data-key="rank-directory" href="#/rank">급수별 교실</a>
+          </nav>
           ${ended ? '' : `<button type="button" data-key="end-game" class="dm-game-secondary">${icon('trophy')}대국 끝내기</button>`}
           <button type="button" data-key="settings" class="dm-game-secondary">${icon('settings')}대국 설정</button>
         </div>

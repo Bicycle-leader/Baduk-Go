@@ -15,8 +15,10 @@ body:has(#main > .dm-game) :is(.site-header, .site-footer) { display: none; }
 .dm-game-nav, .dm-board-caption, .dm-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dm-game-head { padding: 0 5px; container-type: inline-size; }
 .dm-game-nav { min-height: 36px; gap: 6px; }
+.dm-game-links { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.dm-game-links a { white-space: nowrap; }
 .dm-game-nav [data-key="end-game"] { margin-left: auto; color: #654729; border-color: #cbb99f; background: #f9f2e6; }
-@container (max-width: 315px) {
+@container (max-width: 405px) {
   .dm-game-nav:has([data-key="end-game"]) { display: grid; grid-template-columns: 1fr auto; }
   .dm-game-nav [data-key="end-game"] { grid-column: 1 / -1; grid-row: 2; margin-left: 0; }
 }
